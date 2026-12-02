@@ -1,6 +1,6 @@
 # 0001. Stub executable with help and version
 
-- **Status:** Ready
+- **Status:** Done
 - **Created:** 2026-12-02
 
 ## Problem
@@ -22,16 +22,16 @@ Hedgecut has no code yet. Contributors and agents need a buildable, installable 
 
 ## Acceptance criteria
 
-- [ ] Given the executable, when run with `--help` or `-h`, then it writes usage text to standard output that names the program, gives a one-line description, shows the invocation form `hedgecut [options] [path...]`, and lists every supported option; it writes nothing to standard error and exits `0`.
-- [ ] Given the executable, when run with `--version`, then it writes a single line containing `hedgecut` and its version to standard output, writes nothing to standard error, and exits `0`.
-- [ ] Given a build made from a release tag, when run with `--version`, then the version shown is that release's version.
-- [ ] Given a build not made from a release tag (e.g. a local `go build`), when run with `--version`, then it shows a version that identifies it as a development build rather than failing or printing nothing.
-- [ ] Given the executable, when run with an unknown option, then it writes an error naming the option, plus a hint to use `--help`, to standard error, writes nothing to standard output, and exits with a non-zero code.
-- [ ] Given the executable, when run with no arguments, then it writes the same usage text as `--help` to standard output, writes nothing to standard error, and exits `0`. (Temporary: once the tree view exists, no arguments opens it.)
-- [ ] Given the executable, when run with one or more path arguments (existing or not), then it behaves exactly as with no arguments. Paths aren't validated yet.
-- [ ] Given the executable, when run with the bare words `help` or `version`, then they are treated as path arguments, not as commands.
-- [ ] Given any invocation, then the executable does not take over the terminal, and does not create, modify, or delete any file.
-- [ ] Given the release build process, then the executable builds for Windows, macOS, and Linux on amd64 and arm64 without a C toolchain.
+- [x] Given the executable, when run with `--help` or `-h`, then it writes usage text to standard output that names the program, gives a one-line description, shows the invocation form `hedgecut [options] [path...]`, and lists every supported option; it writes nothing to standard error and exits `0`.
+- [x] Given the executable, when run with `--version`, then it writes a single line containing `hedgecut` and its version to standard output, writes nothing to standard error, and exits `0`.
+- [x] Given a build made from a release tag, when run with `--version`, then the version shown is that release's version.
+- [x] Given a build not made from a release tag (e.g. a local `go build`), when run with `--version`, then it shows a version that identifies it as a development build rather than failing or printing nothing.
+- [x] Given the executable, when run with an unknown option, then it writes an error naming the option, plus a hint to use `--help`, to standard error, writes nothing to standard output, and exits with a non-zero code.
+- [x] Given the executable, when run with no arguments, then it writes the same usage text as `--help` to standard output, writes nothing to standard error, and exits `0`. (Temporary: once the tree view exists, no arguments opens it.)
+- [x] Given the executable, when run with one or more path arguments (existing or not), then it behaves exactly as with no arguments. Paths aren't validated yet.
+- [x] Given the executable, when run with the bare words `help` or `version`, then they are treated as path arguments, not as commands.
+- [x] Given any invocation, then the executable does not take over the terminal, and does not create, modify, or delete any file.
+- [x] Given the release build process, then the executable builds for Windows, macOS, and Linux on amd64 and arm64 without a C toolchain.
 
 ## Out of scope
 

@@ -1,0 +1,28 @@
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+test:
+  image: golang:1.27
+  script:
+    - go build ./...
+    - go vet ./...
+    - go test -race ./...
+
+lint:
+  image: golangci/golangci-lint:v2.15
+  script:
+    - golangci-lint fmt --diff
+    - golangci-lint run ./...
+
+cross-build:
+  image: golang:1.27
+  parallel:
+    matrix:
+      - GOOS: [linux, darwin, windows]
+        GOARCH: [amd64, arm64]
+  variables:
+    CGO_ENABLED: "0"
+  script:
+    - go build ./cmd/hedgecut
