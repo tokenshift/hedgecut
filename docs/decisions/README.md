@@ -11,6 +11,7 @@ Significant architectural decisions for Hedgecut, one file per decision.
 | - | -------- | ------ |
 | [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted (2026-12-02) |
 | [0002](0002-use-go-as-the-implementation-language.md) | Use Go as the implementation language | Accepted (2026-12-02) |
+| [0003](0003-use-bubble-tea-for-the-tui-and-the-standard-flag-package-for-arguments.md) | Use Bubble Tea for the TUI and the standard flag package for arguments | Accepted (2026-12-02) |
 
 <!-- adr-list:end -->
 

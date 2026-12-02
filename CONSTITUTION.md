@@ -70,6 +70,7 @@ add a bullet here (the adr-accept skill does this):
 -->
 
 - **Go:** Hedgecut MUST be implemented in Go, following the Go [language rules](#go). *Why:* goroutines and `context` cancellation fit the always-responsive, cancellable background work at the core of the tool, and the standard toolchain cross-compiles self-contained binaries for every target platform. See [ADR 0002](docs/decisions/0002-use-go-as-the-implementation-language.md).
+- **Bubble Tea TUI:** The terminal UI MUST be built on Bubble Tea v2 (with Lip Gloss v2 for styling) following the Elm architecture: UI state changes only in `Update`, and background workers report to the UI only through messages, never by touching UI state directly. Command-line arguments MUST be parsed with the standard `flag` package in `cmd/hedgecut` before the UI starts. *Why:* a single goroutine owning UI state keeps the interface responsive and race-free while background work streams progress, and makes UI behavior testable as pure functions. See [ADR 0003](docs/decisions/0003-use-bubble-tea-for-the-tui-and-the-standard-flag-package-for-arguments.md).
 
 ## Development workflow
 
