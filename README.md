@@ -2,6 +2,15 @@
 
 Hedgecut (`hedgecut`) is a terminal-base UI for filesystem cleanup, combining tree size calculation (ala Disk Inventory X or WinDirStat) with left-right comparison and reconciliation (ala WinMerge).
 
+## Usage
+
+Hedgecut is in early development: browsing and comparison aren't implemented yet.
+
+```sh
+hedgecut --help      # show usage
+hedgecut --version   # show the installed version
+```
+
 ## Goals
 
 <!-- THIS SECTION IS NOT NORMATIVE, AND IS PROVIDED FOR INFORMATION ONLY. This is a high-level description of the project goals on origination, and will be replaced/updated when implementation gets started. -->

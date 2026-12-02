@@ -1,0 +1,16 @@
+version: "2"
+
+linters:
+  enable:
+    - errcheck
+    - exhaustive
+    - govet
+  settings:
+    govet:
+      enable:
+        - nilness
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
