@@ -1,6 +1,6 @@
 # Specs
 
-Feature specifications for Hedgecut, one folder per feature: `NNNN-<slug>/`.
+Feature specifications for Hedgecut, one folder per feature: `NNNN-<slug>/`. Ideas not yet specced are listed in the [roadmap](../ROADMAP.md).
 
 - `spec.md`: **what** and **why**. Problem, user stories, acceptance criteria. No implementation. Template: [spec-template.md](spec-template.md).
 - `plan.md`: **how**. Approach, affected code, tests, and the ADRs it relies on. Template: [plan-template.md](plan-template.md).

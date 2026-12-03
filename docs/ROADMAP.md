@@ -1,0 +1,27 @@
+# Roadmap
+
+Planned work that isn't specced yet. This is a list of intentions, not commitments, and isn't normative: the [constitution](../CONSTITUTION.md), [ADRs](decisions/), and [specs](specs/) govern. When an item is picked up, create a spec for it (`spec-create`) and remove it from here.
+
+## Next
+
+- **Tree navigation.** Expand and collapse folders in place, so the listing becomes a tree rather than one folder at a time.
+- **Movable columns.** Click and drag on column boundaries to expand or shrink them, or completely hide certain columns.
+- **Folder sizes.** A total-size column for folders (the sum of everything beneath them), alongside the existing file size.
+- **Sorting.** Pick which column to sort by; name is the default.
+
+## Later
+
+- **Comparison view.** Running `hedgecut` with more than one folder opens a pane per folder, each showing the same tree view as above. Entries with matching names line up side by side, with a blank row where an entry exists in one tree but not another. Expanding or collapsing a folder applies across all panes so rows stay lined up. At startup this matches by name only, with no file-by-file comparison.
+- **Comparison modes.** Choose how files are compared across panes:
+  - Names only (the default)
+  - Name and creation/modification times
+  - Size
+  - Short hash (a fast hash of only the beginning and/or end of each file)
+  - Full contents (a complete hash)
+- **Comparison scope.** Run a deeper comparison over just a selected folder or file rather than the whole tree.
+- **Progress indicators.** Show per-file/folder progress while a comparison runs, and use the same indicator while the tree is being crawled.
+- **Cancellable comparisons.** Changing the comparison mode while one is running cleanly stops it and starts the new one, without waiting for the first to finish.
+
+## Maybe
+
+_Nothing yet._
