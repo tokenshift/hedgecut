@@ -30,7 +30,7 @@ func detailed(t *testing.T, width, height int, showCreated bool, entries []scan.
 
 func TestViewShowsAllColumnsInOrderWhenWide(t *testing.T) {
 	t.Parallel()
-	m := detailed(t, 100, 6, true,
+	m := detailed(t, 100, 7, true,
 		[]scan.Entry{{Name: "src", IsDir: true}, {Name: "photo.JPG"}, {Name: "notes.xyz"}},
 		[]scan.Details{
 			{Modified: modified, Created: created},
@@ -38,11 +38,12 @@ func TestViewShowsAllColumnsInOrderWhenWide(t *testing.T) {
 			{Size: 512, Modified: modified},
 		})
 	row := func(name, kind, size, created string) string {
-		return fmt.Sprintf("  %-40s  %-10s  %8s  %-16s  %s", name, kind, size, created, "2026-12-01 17:40")
+		return fmt.Sprintf("  %-36s │ %-10s │ %8s │ %-16s │ %s", name, kind, size, created, "2026-12-01 17:40")
 	}
 	assertView(t, m,
 		root,
-		fmt.Sprintf("  %-40s  %-10s  %8s  %-16s  %s", "Name", "Type", "Size", "Created", "Modified"),
+		fmt.Sprintf("  %-36s │ %-10s │ %8s │ %-16s │ %s", "Name", "Type", "Size", "Created", "Modified"),
+		ruleLine(36, 10, 8, 16, 16),
 		row("src/", "Folder", "", "2026-10-30 12:00"),
 		row("photo.JPG", "Image", "1.2 MiB", "2026-10-30 12:00"),
 		row("notes.xyz", "XYZ", "512 B", "—"),
@@ -52,11 +53,12 @@ func TestViewShowsAllColumnsInOrderWhenWide(t *testing.T) {
 
 func TestViewHidesCreatedWhenFolderDoesNotRecordIt(t *testing.T) {
 	t.Parallel()
-	m := detailed(t, 100, 4, false, []scan.Entry{{Name: "a.txt"}}, []scan.Details{{Size: 1, Modified: modified, Created: created}})
+	m := detailed(t, 100, 5, false, []scan.Entry{{Name: "a.txt"}}, []scan.Details{{Size: 1, Modified: modified, Created: created}})
 	assertView(t, m,
 		root,
-		fmt.Sprintf("  %-58s  %-10s  %8s  %s", "Name", "Type", "Size", "Modified"),
-		fmt.Sprintf("  %-58s  %-10s  %8s  %s", "a.txt", "Document", "1 B", "2026-12-01 17:40"),
+		fmt.Sprintf("  %-55s │ %-10s │ %8s │ %s", "Name", "Type", "Size", "Modified"),
+		ruleLine(55, 10, 8, 16),
+		fmt.Sprintf("  %-55s │ %-10s │ %8s │ %s", "a.txt", "Document", "1 B", "2026-12-01 17:40"),
 		keyHelp,
 	)
 }
@@ -64,7 +66,7 @@ func TestViewHidesCreatedWhenFolderDoesNotRecordIt(t *testing.T) {
 func TestHeaderStaysWhileScrolling(t *testing.T) {
 	t.Parallel()
 	m, _ := send(loaded(t, width, 6, numbered(20)...), key("pgdown"))
-	if got := strings.Split(m.View().Content, "\n")[1]; strings.TrimRight(got, " ") != header {
+	if got := viewLines(m)[1]; strings.TrimRight(got, " ") != header {
 		t.Errorf("line 2 after pgdown = %q; want the header %q", got, header)
 	}
 }
@@ -94,8 +96,8 @@ func TestTypeLabel(t *testing.T) {
 
 func TestLinkRowShowsItsOwnDetails(t *testing.T) {
 	t.Parallel()
-	m := detailed(t, 100, 4, false, []scan.Entry{{Name: "latest", IsLink: true}}, []scan.Details{{Size: 42, Modified: modified}})
-	if got, want := strings.Split(m.View().Content, "\n")[2], fmt.Sprintf("  %-58s  %-10s  %8s  %s", "latest", "Link", "42 B", "2026-12-01 17:40"); strings.TrimRight(got, " ") != want {
+	m := detailed(t, 100, 5, false, []scan.Entry{{Name: "latest", IsLink: true}}, []scan.Details{{Size: 42, Modified: modified}})
+	if got, want := viewLines(m)[3], fmt.Sprintf("  %-55s │ %-10s │ %8s │ %s", "latest", "Link", "42 B", "2026-12-01 17:40"); strings.TrimRight(got, " ") != want {
 		t.Errorf("link row = %q; want %q", got, want)
 	}
 }
@@ -126,15 +128,15 @@ func TestFormatSize(t *testing.T) {
 
 func TestSizesAreRightAligned(t *testing.T) {
 	t.Parallel()
-	m := detailed(t, width, 5, false, []scan.Entry{{Name: "a"}, {Name: "b"}},
+	m := detailed(t, width, 6, false, []scan.Entry{{Name: "a"}, {Name: "b"}},
 		[]scan.Details{{Size: 1229, Modified: modified}, {Size: 340 << 20, Modified: modified}})
-	lines := strings.Split(m.View().Content, "\n")
-	for _, want := range []string{"1.2 KiB  2026", "340 MiB  2026"} {
+	lines := viewLines(m)
+	for _, want := range []string{"1.2 KiB │ 2026", "340 MiB │ 2026"} {
 		found := false
-		for _, line := range lines[2:4] {
+		for _, line := range lines[3:5] {
 			if i := strings.Index(line, want); i >= 0 {
 				found = true
-				if i != strings.Index(lines[2], "2026")-len("1.2 KiB  ") {
+				if i != strings.Index(lines[3], "2026")-len("1.2 KiB │ ") {
 					t.Errorf("%q starts at %d in %q; sizes not right-aligned", want, i, line)
 				}
 			}
@@ -154,11 +156,11 @@ func TestFormatTime(t *testing.T) {
 
 func TestDetailsArriveInChunksAfterNames(t *testing.T) {
 	t.Parallel()
-	m, cmd := send(New(root, nil), tea.WindowSizeMsg{Width: width, Height: 5}, loadedMsg{entries: numbered(150)})
+	m, cmd := send(New(root, nil), tea.WindowSizeMsg{Width: width, Height: 6}, loadedMsg{entries: numbered(150)})
 	if cmd == nil {
 		t.Fatal("loadedMsg started no details lookup")
 	}
-	assertView(t, m, root, header, pending("file00"), pending("file01"), "↑0 ↓148  "+keyHelp)
+	assertView(t, m, root, header, underHeader, pending("file00"), pending("file01"), "↑0 ↓148  "+keyHelp)
 	if _, cmd := send(m, key("q")); !isQuit(cmd) {
 		t.Error("q while details load did not quit")
 	}
@@ -171,7 +173,7 @@ func TestDetailsArriveInChunksAfterNames(t *testing.T) {
 		t.Errorf("len(details) = %d; want %d", len(m.details), detailsChunk)
 	}
 	m, _ = send(m, key("end"))
-	if got := strings.Split(m.View().Content, "\n")[3]; !strings.Contains(got, loadingCell) {
+	if got := viewLines(m)[4]; !strings.Contains(got, loadingCell) {
 		t.Errorf("last row = %q; want placeholders before its chunk arrives", got)
 	}
 
@@ -195,19 +197,19 @@ func TestLookUpDetailsLooksUpTheNextChunk(t *testing.T) {
 func TestUnreadableDetailsShowQuestionMark(t *testing.T) {
 	t.Parallel()
 	m, cmd := send(New(root, nil),
-		tea.WindowSizeMsg{Width: 100, Height: 5},
+		tea.WindowSizeMsg{Width: 100, Height: 6},
 		loadedMsg{entries: []scan.Entry{{Name: "gone.txt"}, {Name: "ok.txt"}}, showCreated: true},
 		detailsMsg{details: []scan.Details{{Err: errors.New("no such file")}, {Size: 3, Modified: modified, Created: created}}})
 	if isQuit(cmd) || m.Err() != nil {
 		t.Error("an unreadable entry quit the program")
 	}
-	lines := strings.Split(m.View().Content, "\n")
+	lines := viewLines(m)
 	want := []string{
-		fmt.Sprintf("  %-40s  %-10s  %8s  %-16s  %s", "gone.txt", "Document", "?", "?", "?"),
-		fmt.Sprintf("  %-40s  %-10s  %8s  %-16s  %s", "ok.txt", "Document", "3 B", "2026-10-30 12:00", "2026-12-01 17:40"),
+		fmt.Sprintf("  %-36s │ %-10s │ %8s │ %-16s │ %s", "gone.txt", "Document", "?", "?", "?"),
+		fmt.Sprintf("  %-36s │ %-10s │ %8s │ %-16s │ %s", "ok.txt", "Document", "3 B", "2026-10-30 12:00", "2026-12-01 17:40"),
 	}
 	for i, w := range want {
-		if got := strings.TrimRight(lines[2+i], " "); got != w {
+		if got := strings.TrimRight(lines[3+i], " "); got != w {
 			t.Errorf("row %d = %q; want %q", i, got, w)
 		}
 	}
@@ -219,14 +221,14 @@ func TestLayoutDropsColumnsByPriority(t *testing.T) {
 		width int
 		want  string
 	}{
-		{80, "Type Size Created Modified"},
-		{79, "Type Size Modified"},
-		{62, "Type Size Modified"},
-		{61, "Size Modified"},
-		{50, "Size Modified"},
-		{49, "Size"},
-		{32, "Size"},
-		{31, ""},
+		{84, "Type Size Created Modified"},
+		{83, "Type Size Modified"},
+		{65, "Type Size Modified"},
+		{64, "Size Modified"},
+		{52, "Size Modified"},
+		{51, "Size"},
+		{33, "Size"},
+		{32, ""},
 		{1, ""},
 	}
 	for _, tt := range tests {
@@ -246,16 +248,17 @@ func TestLayoutDropsColumnsByPriority(t *testing.T) {
 
 func TestLongNamesAreTruncatedKeepingAlignment(t *testing.T) {
 	t.Parallel()
-	m := detailed(t, width, 6, false,
+	m := detailed(t, width, 7, false,
 		[]scan.Entry{{Name: strings.Repeat("d", 40), IsDir: true}, {Name: strings.Repeat("f", 40)}, {Name: strings.Repeat("日", 20)}},
 		[]scan.Details{{Modified: modified}, {Size: 1, Modified: modified}, {Size: 1, Modified: modified}})
 	assertView(t, m,
 		root,
 		header,
-		fmt.Sprintf("  %s…/  %8s  %s", strings.Repeat("d", 28), "", "2026-12-01 17:40"),
-		fmt.Sprintf("  %s…  %8s  %s", strings.Repeat("f", 29), "1 B", "2026-12-01 17:40"),
-		// 14 double-width characters and "…" fill 29 of Name's 30 cells.
-		fmt.Sprintf("  %s…   %8s  %s", strings.Repeat("日", 14), "1 B", "2026-12-01 17:40"),
+		underHeader,
+		fmt.Sprintf("  %s…/ │ %8s │ %s", strings.Repeat("d", 26), "", "2026-12-01 17:40"),
+		fmt.Sprintf("  %s… │ %8s │ %s", strings.Repeat("f", 27), "1 B", "2026-12-01 17:40"),
+		// 13 double-width characters and "…" fill 27 of Name's 28 cells.
+		fmt.Sprintf("  %s…  │ %8s │ %s", strings.Repeat("日", 13), "1 B", "2026-12-01 17:40"),
 		keyHelp,
 	)
 }
@@ -273,7 +276,7 @@ func TestResizeShowsAndHidesColumns(t *testing.T) {
 		{20, nil, []string{"Type", "Size", "Created", "Modified"}},
 	} {
 		m, _ = send(m, tea.WindowSizeMsg{Width: tt.width, Height: 4})
-		header := strings.Split(m.View().Content, "\n")[1]
+		header := viewLines(m)[1]
 		for _, title := range tt.present {
 			if !strings.Contains(header, title) {
 				t.Errorf("width %d: header %q lacks %s", tt.width, header, title)
@@ -284,13 +287,5 @@ func TestResizeShowsAndHidesColumns(t *testing.T) {
 				t.Errorf("width %d: header %q shows %s", tt.width, header, title)
 			}
 		}
-	}
-}
-
-func TestDetailedViewUsesNoColor(t *testing.T) {
-	t.Parallel()
-	m := detailed(t, 100, 4, true, []scan.Entry{{Name: "a.txt"}}, []scan.Details{{Size: 1, Modified: modified}})
-	if got := m.View().Content; strings.Contains(got, "\x1b") {
-		t.Errorf("View() contains an escape sequence: %q", got)
 	}
 }

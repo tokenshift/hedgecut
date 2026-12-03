@@ -16,7 +16,9 @@ import (
 
 const (
 	indent       = "  "
-	gap          = "  "
+	gap          = " │ "
+	rule         = "─"
+	cross        = "┼"
 	minNameWidth = 20
 	ellipsis     = "…"
 
@@ -85,16 +87,16 @@ func layout(width int, showCreated bool) ([]column, int) {
 		columns = []column{typeColumn, sizeColumn, createdColumn, modifiedColumn}
 	}
 	for _, drop := range []string{createdColumn.title, typeColumn.title, modifiedColumn.title, sizeColumn.title} {
-		nameWidth := width - len(indent)
+		nameWidth := width - ansi.StringWidth(indent)
 		for _, c := range columns {
-			nameWidth -= len(gap) + c.width
+			nameWidth -= ansi.StringWidth(gap) + c.width
 		}
 		if nameWidth >= minNameWidth {
 			return columns, nameWidth
 		}
 		columns = slices.DeleteFunc(columns, func(c column) bool { return c.title == drop })
 	}
-	return nil, width - len(indent)
+	return nil, width - ansi.StringWidth(indent)
 }
 
 // tableRow joins name and the cells into one line, fitting each to its
@@ -113,12 +115,23 @@ func tableRow(name string, nameWidth int, columns []column, cells []string) stri
 	return b.String()
 }
 
+// ruleRow returns the line under the header: as wide as a row, with a
+// cross where each column separator meets it.
+func ruleRow(nameWidth int, columns []column) string {
+	var b strings.Builder
+	b.WriteString(strings.Repeat(rule, ansi.StringWidth(indent)+nameWidth))
+	for _, c := range columns {
+		b.WriteString(rule + cross + strings.Repeat(rule, c.width+1))
+	}
+	return b.String()
+}
+
 // nameCell returns e's display name cut to width with a trailing "…",
-// keeping a folder's "/" marker.
+// keeping a folder's "/" marker. Folders are styled with folderStyle.
 func nameCell(e scan.Entry, width int) string {
 	name := displayName(e.Name)
 	if e.IsDir {
-		return ansi.Truncate(name, max(0, width-1), ellipsis) + "/"
+		return folderStyle.Render(ansi.Truncate(name, max(0, width-1), ellipsis) + "/")
 	}
 	return ansi.Truncate(name, max(0, width), ellipsis)
 }
