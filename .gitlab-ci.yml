@@ -3,6 +3,9 @@ workflow:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
+variables:
+  RELEASE_TARGETS: linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
+
 test:
   image: golang:1.27
   script:
@@ -29,16 +32,23 @@ changelog:
         exit 1
       fi
 
+# Building every target is slow, and test already builds for linux/amd64, so
+# the full set runs only on release merge requests (to catch a broken target
+# before publish-release tags) and on demand from any other merge request.
 cross-build:
   image: golang:1.27
-  parallel:
-    matrix:
-      - GOOS: [linux, darwin, windows]
-        GOARCH: [amd64, arm64]
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^release\/v/
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      when: manual
+      allow_failure: true
   variables:
     CGO_ENABLED: "0"
   script:
-    - go build ./cmd/hedgecut
+    - |
+      for target in $RELEASE_TARGETS; do
+        GOOS=${target%/*} GOARCH=${target#*/} go build -o /dev/null ./cmd/hedgecut
+      done
 
 # Releasing takes two steps, so the release can be reviewed before it's
 # published:
@@ -123,7 +133,7 @@ publish-release:
     - git config user.email "$GITLAB_USER_EMAIL"
     - git tag -a "v$VERSION" -m "v$VERSION"
     - |
-      for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+      for target in $RELEASE_TARGETS; do
         os=${target%/*} arch=${target#*/} ext=""
         [ "$os" = windows ] && ext=.exe
         CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -o "dist/hedgecut-v$VERSION-$os-$arch$ext" ./cmd/hedgecut

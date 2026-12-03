@@ -113,7 +113,7 @@ Don't add top-level directories ahead of need; when you add one, use the convent
 
 ## Build, test, and lint
 
-Run these before reporting work as done; CI ([`.gitlab-ci.yml`](.gitlab-ci.yml)) runs the same checks, plus a `CGO_ENABLED=0` build of `cmd/hedgecut` for every target OS and architecture. Validate changes to `.gitlab-ci.yml` with `glab ci lint`.
+Run these before reporting work as done; CI ([`.gitlab-ci.yml`](.gitlab-ci.yml)) runs the same checks. It builds `cmd/hedgecut` with `CGO_ENABLED=0` for every target OS and architecture only on release merge requests; on other merge requests that `cross-build` job is manual, so run it from the pipeline page when a change might break a target (e.g. OS-specific code). Validate changes to `.gitlab-ci.yml` with `glab ci lint`.
 
 <!-- Keep this list identical to what CI runs. -->
 
