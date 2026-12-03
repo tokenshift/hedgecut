@@ -85,7 +85,6 @@ A decision needs an ADR if it is hard to reverse, affects more than one componen
 - Storage formats, on-disk layout, and data model
 - Concurrency, locking, and multi-process behavior
 - Public interfaces and their compatibility guarantees
-- Build, packaging, and release strategy
 - Security and authentication model
 
 Routine bug fixes, refactors, and changes that stay inside existing decisions don't need an ADR. Implementation details that would go in specific documentation or features don't go in ADRs. Keep ADRs high-level, focusing on broad decisions and tradeoffs and not individual feature-level details.
@@ -151,6 +150,7 @@ Code is written to be maintained for years by people and agents who didn't write
 - **Semantic Versioning.** Releases MUST be numbered by [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html) and tagged `vMAJOR.MINOR.PATCH`. A release that breaks compatibility bumps MAJOR, one that adds functionality compatibly bumps MINOR, and one with only fixes bumps PATCH.
 - **What compatibility covers.** Everything users, scripts, or other programs rely on: commands and options, exit codes, machine-readable output, file formats, configuration, documented behavior, and any public API. Human-readable output wording and internal code are not covered.
 - **Before 1.0.0,** anything may change in any release. Breaking changes then bump MINOR instead of MAJOR, and the changelog still calls them out.
+- **Reviewed before published.** A release's version and changelog MUST be reviewed as a change of their own before the release is published, and its tag MUST point at the commit that contains that reviewed changelog. Release binaries are built from that tag.
 
 *Why:* a version number should tell users and tools whether upgrading is safe without reading the changelog first.
 
