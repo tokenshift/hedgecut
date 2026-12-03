@@ -8,11 +8,12 @@ Hedgecut is in early development: it can list a folder, but navigation, sizes, a
 
 ```sh
 hedgecut             # list the current folder
+hedgecut <folder>    # list that folder
 hedgecut --help      # show usage
 hedgecut --version   # show the installed version
 ```
 
-Running `hedgecut` with no arguments lists the immediate contents of the current folder, folders first, with hidden files left out. Scroll with the arrow keys, Page Up/Page Down, and Home/End, and quit with `q` or `Ctrl+C`.
+Running `hedgecut` with no arguments lists the immediate contents of the current folder, folders first, with hidden files left out. Give it a folder path to list that folder instead; it accepts one path for now. Scroll with the arrow keys, Page Up/Page Down, and Home/End, and quit with `q` or `Ctrl+C`.
 
 ## Goals
 

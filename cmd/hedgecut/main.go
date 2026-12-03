@@ -1,8 +1,8 @@
 // Command hedgecut is a terminal UI for filesystem cleanup: tree size
 // calculation combined with side-by-side comparison of directory trees.
 //
-// With no arguments it lists the current folder. Path arguments aren't
-// supported yet and print usage.
+// With no arguments it lists the current folder; with one path argument it
+// lists that folder. Comparing several paths isn't supported yet.
 package main
 
 import (
@@ -12,6 +12,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"runtime/debug"
 
 	tea "charm.land/bubbletea/v2"
@@ -25,7 +26,8 @@ const usage = `hedgecut: browse, size, and compare directory trees in the termin
 Usage:
   hedgecut [options] [path...]
 
-With no path, lists the current folder.
+With no path, lists the current folder; with one path, lists that folder.
+Comparing several paths isn't supported yet.
 
 Options:
   -h, --help     show this help and exit
@@ -44,33 +46,34 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		if errors.Is(err, flag.ErrHelp) {
 			return writeOutput(stdout, stderr, usage)
 		}
-		reportError(stderr, fmt.Sprintf("%v\nRun 'hedgecut --help' for usage.", err))
-		return 2
+		return usageError(stderr, err.Error())
 	}
 	if *showVersion {
 		return writeOutput(stdout, stderr, versionLine(buildVersion())+"\n")
 	}
-	if flags.NArg() > 0 {
-		// Opening given paths isn't implemented yet.
-		return writeOutput(stdout, stderr, usage)
+	arg := "."
+	switch flags.NArg() {
+	case 0:
+	case 1:
+		arg = flags.Arg(0)
+		if arg == "" {
+			return usageError(stderr, "path is empty")
+		}
+	default:
+		return usageError(stderr, "only one path is supported")
 	}
-	return runUI(stdin, stdout, stderr)
+	return runUI(arg, stdin, stdout, stderr)
 }
 
-// runUI lists the current folder in the terminal UI until the user quits.
+// runUI lists the folder at arg in the terminal UI until the user quits.
 // Anything that would stop the UI from starting is reported before it takes
 // over the screen.
-func runUI(stdin io.Reader, stdout, stderr io.Writer) int {
+func runUI(arg string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if !isTerminal(stdin) || !isTerminal(stdout) {
 		reportError(stderr, "an interactive terminal is required")
 		return 1
 	}
-	path, err := os.Getwd()
-	if err != nil {
-		reportError(stderr, fmt.Sprintf("cannot read the current folder: %v", err))
-		return 1
-	}
-	dir, err := openFolder(path)
+	path, dir, err := openFolder(arg)
 	if err != nil {
 		reportError(stderr, err.Error())
 		return 1
@@ -87,14 +90,33 @@ func runUI(stdin io.Reader, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// openFolder opens the folder at path for listing, so that an unreadable
-// folder is reported before the UI starts.
-func openFolder(path string) (*os.File, error) {
-	dir, err := os.Open(path)
+// openFolder opens the folder at arg for listing, so that a missing,
+// unreadable, or non-folder path is reported before the UI starts. It returns
+// arg as a clean absolute path, with any symbolic links in it left in place.
+func openFolder(arg string) (string, *os.File, error) {
+	path, err := filepath.Abs(arg)
 	if err != nil {
-		return nil, folderError(path, err)
+		return "", nil, fmt.Errorf("cannot read the current folder: %w", err)
 	}
-	return dir, nil
+	dir, err := os.Open(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil, fmt.Errorf("%s does not exist", path)
+	}
+	if err != nil {
+		return "", nil, folderError(path, err)
+	}
+	info, err := dir.Stat()
+	switch {
+	case err != nil:
+		err = folderError(path, err)
+	case !info.IsDir():
+		err = fmt.Errorf("%s is not a folder", path)
+	}
+	if err != nil {
+		_ = dir.Close()
+		return "", nil, err
+	}
+	return path, dir, nil
 }
 
 // folderError describes a failure to read the folder at path. It names the
@@ -120,6 +142,13 @@ func writeOutput(stdout, stderr io.Writer, s string) int {
 		return 1
 	}
 	return 0
+}
+
+// usageError reports a problem with hedgecut's arguments, with a hint to use
+// --help, and returns the exit code for invalid arguments.
+func usageError(stderr io.Writer, message string) int {
+	reportError(stderr, message+"\nRun 'hedgecut --help' for usage.")
+	return 2
 }
 
 // reportError writes a hedgecut error message to stderr. A failure to write
