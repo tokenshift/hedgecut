@@ -16,6 +16,19 @@ lint:
     - golangci-lint fmt --diff
     - golangci-lint run ./...
 
+changelog:
+  image: golang:1.27
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_LABELS !~ /(^|,)no-changelog(,|$)/
+  variables:
+    GIT_DEPTH: "0"
+  script:
+    - |
+      if [ -z "$(git diff --name-only --diff-filter=A "$CI_MERGE_REQUEST_DIFF_BASE_SHA" HEAD -- '.changes/unreleased/*.yaml')" ]; then
+        echo "No changelog fragment added. Add one with changie (see AGENTS.md), or apply the no-changelog label if nothing user-visible changed."
+        exit 1
+      fi
+
 cross-build:
   image: golang:1.27
   parallel:

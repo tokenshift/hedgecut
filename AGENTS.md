@@ -26,6 +26,20 @@ Write one when your work makes a decision that meets the bar in CONSTITUTION.md:
 
 Feature specs live in [`docs/specs/`](docs/specs/), one folder per feature with `spec.md` (what/why) and `plan.md` (how); [`docs/specs/README.md`](docs/specs/README.md) explains the workflow. Use the `spec-*` skills to create, clarify, plan, and implement them. Before implementing a feature that has a spec, read its spec and plan; treat the acceptance criteria as the definition of done.
 
+## Changelog
+
+Follow [Changelog](CONSTITUTION.md#changelog) in the constitution. For each user-visible change, add a fragment in the same branch:
+
+```sh
+changie new --kind <Kind> --body "<one-line entry>"
+```
+
+`<Kind>` is one of `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, or `Security`. Add one fragment per distinct change; edit or delete the generated files in `.changes/unreleased/` while the branch is open. If a merge request changes nothing user-visible, ask the user to apply the `no-changelog` label instead (and rerun the pipeline, since labelling doesn't start one).
+
+Run Changie as `changie` if it's installed on the system; otherwise run it as `go tool changie` (it's pinned as a tool in `go.mod`); if neither works, ask the user what to do.
+
+Never edit `CHANGELOG.md`, and don't batch fragments, unless asked to prepare a release. To prepare one, run `changie batch <version>` (while below 1.0.0, give the version explicitly rather than `auto`, which treats Changed and Removed as major bumps), then `changie merge`, and commit the result.
+
 ## Writing code
 
 Follow [Design and maintainability](CONSTITUTION.md#design-and-maintainability) and [Code style](CONSTITUTION.md#code-style) in the constitution. Write code an experienced human maintainer would be glad to inherit. In particular, avoid these habits common in AI-generated code:

@@ -71,6 +71,7 @@ add a bullet here (the adr-accept skill does this):
 
 - **Go:** Hedgecut MUST be implemented in Go, following the Go [language rules](#go). *Why:* goroutines and `context` cancellation fit the always-responsive, cancellable background work at the core of the tool, and the standard toolchain cross-compiles self-contained binaries for every target platform. See [ADR 0002](docs/decisions/0002-use-go-as-the-implementation-language.md).
 - **Bubble Tea TUI:** The terminal UI MUST be built on Bubble Tea v2 (with Lip Gloss v2 for styling) following the Elm architecture: UI state changes only in `Update`, and background workers report to the UI only through messages, never by touching UI state directly. Command-line arguments MUST be parsed with the standard `flag` package in `cmd/hedgecut` before the UI starts. *Why:* a single goroutine owning UI state keeps the interface responsive and race-free while background work streams progress, and makes UI behavior testable as pure functions. See [ADR 0003](docs/decisions/0003-use-bubble-tea-for-the-tui-and-the-standard-flag-package-for-arguments.md).
+- **Changie changelog:** User-visible changes MUST be recorded as Changie fragments, as described in [Changelog](#changelog). *Why:* per-change fragment files let many branches add entries at once without merge conflicts, and keep each entry reviewed with its change. See [ADR 0004](docs/decisions/0004-keep-a-changelog-generated-by-changie-from-per-change-fragments.md).
 
 ## Development workflow
 
@@ -134,6 +135,24 @@ Code is written to be maintained for years by people and agents who didn't write
 - **Keep it current.** A change that adds, removes, or changes user-facing behavior, or how Hedgecut is installed, MUST update the README (and the detailed docs it links to) in the same change.
 
 *Why:* the README is the first thing humans and agents read to learn what the project does and how to use it, so it must be short enough to read at a glance and never out of date.
+
+### Changelog
+
+- **Every user-visible change is logged.** A change that adds, changes, deprecates, removes, or fixes user-facing behavior (including how Hedgecut is installed), or fixes a security problem, MUST add a changelog entry in the same change. Changes with nothing user-visible, such as refactors, tests, CI, and contributor docs, don't.
+- **Managed with Changie.** Entries are [Changie](https://changie.dev/) fragments: each change adds its own fragment files to `.changes/unreleased/`, so concurrent changes never conflict. [CHANGELOG.md](CHANGELOG.md) is generated from them when releasing and MUST NOT be edited by hand. Changie may be installed on the system or as a project tool dependency.
+- **Keep a Changelog format.** The changelog follows [Keep a Changelog](https://keepachangelog.com/): newest release first, entries grouped as Added, Changed, Deprecated, Removed, Fixed, and Security, with versions as described in [Versioning](#versioning).
+- **Short and high-level.** An entry is one line in the user's terms that names what changed (a feature, command, option, or behavior), not how to use it or how it was built. Leave details such as keys, flags, defaults, ordering, and edge cases to the README, `--help`, and other docs, and leave out implementation details (files, functions, libraries) and internal refactors. Breaking changes say so and briefly say what users must do. For example, "List the current folder when run with no arguments.", not a description of its sorting, markers, and scroll keys.
+- **Checked in CI.** CI fails a change that adds no fragment unless it is explicitly marked as needing none.
+
+*Why:* users need to know what changed between versions, and per-change fragments keep each entry next to the change it describes, reviewed with it, and free of merge conflicts when many changes are in flight at once.
+
+### Versioning
+
+- **Semantic Versioning.** Releases MUST be numbered by [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html) and tagged `vMAJOR.MINOR.PATCH`. A release that breaks compatibility bumps MAJOR, one that adds functionality compatibly bumps MINOR, and one with only fixes bumps PATCH.
+- **What compatibility covers.** Everything users, scripts, or other programs rely on: commands and options, exit codes, machine-readable output, file formats, configuration, documented behavior, and any public API. Human-readable output wording and internal code are not covered.
+- **Before 1.0.0,** anything may change in any release. Breaking changes then bump MINOR instead of MAJOR, and the changelog still calls them out.
+
+*Why:* a version number should tell users and tools whether upgrading is safe without reading the changelog first.
 
 ### Testing
 
