@@ -6,6 +6,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -18,7 +19,7 @@ type result struct {
 
 func runWith(args ...string) result {
 	var stdout, stderr bytes.Buffer
-	code := run(args, &stdout, &stderr)
+	code := run(args, strings.NewReader(""), &stdout, &stderr)
 	return result{code, stdout.String(), stderr.String()}
 }
 
@@ -31,7 +32,7 @@ func TestHelpPrintsUsageAndExitsZero(t *testing.T) {
 			if got.code != 0 || got.stderr != "" {
 				t.Fatalf("run(%q) = code %d, stderr %q; want code 0, empty stderr", arg, got.code, got.stderr)
 			}
-			for _, want := range []string{"hedgecut", "browse, size, and compare directory trees", "hedgecut [options] [path...]"} {
+			for _, want := range []string{"hedgecut", "browse, size, and compare directory trees", "hedgecut [options] [path...]", "With no path, lists the current folder."} {
 				if !strings.Contains(got.stdout, want) {
 					t.Errorf("usage missing %q:\n%s", want, got.stdout)
 				}
@@ -86,18 +87,52 @@ func TestUnknownOptionFailsWithHint(t *testing.T) {
 	}
 }
 
-func TestNoArgumentsPrintsHelpUsage(t *testing.T) {
+func TestNoArgumentsWithoutTerminalFails(t *testing.T) {
 	t.Parallel()
-	got, help := runWith(), runWith("--help")
-	if got != help {
-		t.Errorf("run() = %+v; want same as run(--help) = %+v", got, help)
+	got := runWith()
+	if got.code != 1 || got.stdout != "" {
+		t.Fatalf("run() = code %d, stdout %q; want code 1, empty stdout", got.code, got.stdout)
+	}
+	if !strings.Contains(got.stderr, "an interactive terminal is required") {
+		t.Errorf("stderr = %q; want it to say a terminal is required", got.stderr)
 	}
 }
 
-func TestPathArgumentsBehaveAsNoArguments(t *testing.T) {
+func TestOpenFolderReportsMissingFolder(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "gone")
+	_, err := openFolder(path)
+	if err == nil {
+		t.Fatalf("openFolder(%q) succeeded; want an error", path)
+	}
+	if want := "cannot read " + path + ": "; !strings.HasPrefix(err.Error(), want) || strings.Count(err.Error(), path) != 1 {
+		t.Errorf("openFolder error = %q; want it to start %q and name the path once", err, want)
+	}
+}
+
+func TestOpenFolderReportsUnreadableFolder(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("permission bits don't stop this user from reading folders")
+	}
+	path := t.TempDir()
+	if err := os.Chmod(path, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o755) })
+	_, err := openFolder(path)
+	if err == nil {
+		t.Fatalf("openFolder(%q) succeeded; want an error", path)
+	}
+	if want := "cannot read " + path + ": "; !strings.HasPrefix(err.Error(), want) {
+		t.Errorf("openFolder error = %q; want it to start %q", err, want)
+	}
+}
+
+func TestPathArgumentsPrintUsage(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	noArgs := runWith()
+	help := runWith("--help")
 	for name, args := range map[string][]string{
 		"existing dir":  {dir},
 		"missing path":  {filepath.Join(dir, "missing")},
@@ -107,8 +142,8 @@ func TestPathArgumentsBehaveAsNoArguments(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if got := runWith(args...); got != noArgs {
-				t.Errorf("run(%q) = %+v; want same as run() = %+v", args, got, noArgs)
+			if got := runWith(args...); got != help {
+				t.Errorf("run(%q) = %+v; want same as run(--help) = %+v", args, got, help)
 			}
 		})
 	}
@@ -117,7 +152,7 @@ func TestPathArgumentsBehaveAsNoArguments(t *testing.T) {
 func TestDoesNotTouchFilesystem(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	for _, args := range [][]string{{dir}, {"--help"}, {"--version"}, {"--bogus"}} {
+	for _, args := range [][]string{{}, {dir}, {"--help"}, {"--version"}, {"--bogus"}} {
 		runWith(args...)
 	}
 	entries, err := os.ReadDir(dir)
@@ -136,7 +171,7 @@ func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("closed p
 func TestOutputWriteFailureExitsOne(t *testing.T) {
 	t.Parallel()
 	var stderr bytes.Buffer
-	if code := run([]string{"--version"}, failingWriter{}, &stderr); code != 1 {
+	if code := run([]string{"--version"}, strings.NewReader(""), failingWriter{}, &stderr); code != 1 {
 		t.Errorf("run with failing stdout = code %d; want 1", code)
 	}
 	if !strings.Contains(stderr.String(), "closed pipe") {

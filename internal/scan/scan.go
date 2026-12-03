@@ -1,0 +1,49 @@
+// Package scan reads folders from disk for display.
+package scan
+
+import (
+	"cmp"
+	"os"
+	"slices"
+	"strings"
+)
+
+// Entry is one item in a folder listing.
+type Entry struct {
+	Name string
+	// IsDir reports whether the entry is a folder. It is false for symbolic
+	// links and junctions, whatever they point to, since links are not followed.
+	IsDir bool
+}
+
+// List reads the immediate entries of dir, leaving out hidden ones, and
+// returns them with folders first, each group sorted by name ignoring case.
+// It reads the folder once and does not follow links or recurse.
+func List(dir *os.File) ([]Entry, error) {
+	dirEntries, err := dir.ReadDir(-1)
+	if err != nil {
+		return nil, err
+	}
+	entries := make([]Entry, 0, len(dirEntries))
+	for _, e := range dirEntries {
+		if isHidden(e) {
+			continue
+		}
+		entries = append(entries, Entry{Name: e.Name(), IsDir: e.IsDir()})
+	}
+	slices.SortFunc(entries, compare)
+	return entries, nil
+}
+
+func compare(a, b Entry) int {
+	if a.IsDir != b.IsDir {
+		if a.IsDir {
+			return -1
+		}
+		return 1
+	}
+	return cmp.Or(
+		strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)),
+		strings.Compare(a.Name, b.Name),
+	)
+}
