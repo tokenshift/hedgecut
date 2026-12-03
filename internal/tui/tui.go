@@ -18,6 +18,16 @@ import (
 
 const keyHelp = "↑/↓ pgup/pgdn home/end scroll · q quit"
 
+// Styles use the terminal's basic colors, so they follow its theme. Bubble
+// Tea drops the colors, keeping bold and faint, when NO_COLOR is set or the
+// terminal has no color.
+var (
+	pathStyle    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Cyan)
+	headingStyle = lipgloss.NewStyle().Bold(true)
+	folderStyle  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Blue)
+	footerStyle  = lipgloss.NewStyle().Faint(true)
+)
+
 // detailsChunk is how many entries' details are looked up per message, so
 // they fill in progressively in a large folder.
 const detailsChunk = 100
@@ -128,14 +138,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// rows returns how many entries fit between the header and the footer.
+// rows returns how many entries fit between the header, the rule under it,
+// and the footer.
 func (m Model) rows() int {
-	return max(0, m.height-3)
+	return max(0, m.height-4)
 }
 
-// View renders the root path, a header, a screenful of entries with the
-// columns that fit, and a footer with the scroll position and keys, cut to
-// the terminal's size.
+// View renders the root path, a header and a rule under it, a screenful of
+// entries with the columns that fit, and a footer with the scroll position
+// and keys, cut to the terminal's size. Separators run down from the header
+// through every row, including messages and blank rows.
 func (m Model) View() tea.View {
 	var view tea.View
 	view.AltScreen = true
@@ -146,23 +158,28 @@ func (m Model) View() tea.View {
 	columns, nameWidth := layout(m.width, m.showCreated)
 	titles := make([]string, len(columns))
 	for i, c := range columns {
-		titles[i] = c.title
+		titles[i] = headingStyle.Render(c.title)
 	}
-	lines := []string{displayName(m.root), tableRow("Name", nameWidth, columns, titles)}
+	blanks := make([]string, len(columns))
+	lines := []string{
+		pathStyle.Render(displayName(m.root)),
+		tableRow(headingStyle.Render("Name"), nameWidth, columns, titles),
+		ruleRow(nameWidth, columns),
+	}
 	rows := m.rows()
 	var list []string
 	switch {
 	case !m.loaded:
-		list = []string{"  Loading…"}
+		list = []string{tableRow("Loading…", nameWidth, columns, blanks)}
 	case len(m.entries) == 0:
-		list = []string{"  (nothing to show)"}
+		list = []string{tableRow("(nothing to show)", nameWidth, columns, blanks)}
 	default:
 		for i := m.offset; i < min(m.offset+rows, len(m.entries)); i++ {
 			list = append(list, m.entryRow(i, nameWidth, columns))
 		}
 	}
 	for len(list) < rows {
-		list = append(list, "")
+		list = append(list, tableRow("", nameWidth, columns, blanks))
 	}
 	lines = append(lines, list...)
 
@@ -170,7 +187,7 @@ func (m Model) View() tea.View {
 	if above, below := m.offset, len(m.entries)-m.offset-rows; above > 0 || below > 0 {
 		footer = fmt.Sprintf("↑%d ↓%d  %s", above, max(0, below), keyHelp)
 	}
-	lines = append(lines, footer)
+	lines = append(lines, footerStyle.Render(footer))
 
 	view.SetContent(lipgloss.NewStyle().
 		MaxWidth(m.width).
