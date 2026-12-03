@@ -18,7 +18,7 @@ func TestListOmitsEntriesWithHiddenAttribute(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := listPath(t, root)
-	want := []Entry{{"visible", false}}
+	want := []Entry{{Name: "visible"}}
 	if !slices.Equal(got, want) {
 		t.Errorf("List = %v; want %v", got, want)
 	}

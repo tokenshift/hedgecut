@@ -42,7 +42,7 @@ func TestListReturnsOnlyImmediateEntries(t *testing.T) {
 	t.Parallel()
 	root := makeFixture(t, []string{"docs", "docs/deep"}, []string{"main.go", "docs/readme.md"})
 	got := listPath(t, root)
-	want := []Entry{{"docs", true}, {"main.go", false}}
+	want := []Entry{{Name: "docs", IsDir: true}, {Name: "main.go"}}
 	if !slices.Equal(got, want) {
 		t.Errorf("List = %v; want %v", got, want)
 	}
@@ -54,7 +54,7 @@ func TestListSortsFoldersFirstThenNameIgnoringCase(t *testing.T) {
 	// filesystem.
 	root := makeFixture(t, []string{"beta", "Alpha"}, []string{"charlie", "apple", "Banana"})
 	got := listPath(t, root)
-	want := []Entry{{"Alpha", true}, {"beta", true}, {"apple", false}, {"Banana", false}, {"charlie", false}}
+	want := []Entry{{Name: "Alpha", IsDir: true}, {Name: "beta", IsDir: true}, {Name: "apple"}, {Name: "Banana"}, {Name: "charlie"}}
 	if !slices.Equal(got, want) {
 		t.Errorf("List = %v; want %v", got, want)
 	}
@@ -72,7 +72,7 @@ func TestListOmitsDotEntries(t *testing.T) {
 	t.Parallel()
 	root := makeFixture(t, []string{".git", "src"}, []string{".hidden", "visible"})
 	got := listPath(t, root)
-	want := []Entry{{"src", true}, {"visible", false}}
+	want := []Entry{{Name: "src", IsDir: true}, {Name: "visible"}}
 	if !slices.Equal(got, want) {
 		t.Errorf("List = %v; want %v", got, want)
 	}
@@ -93,7 +93,7 @@ func TestListDoesNotFollowSymlinks(t *testing.T) {
 		t.Skipf("cannot create symlinks here: %v", err)
 	}
 	got := listPath(t, root)
-	want := []Entry{{"real", true}, {"zdir", true}, {"file", false}, {"link", false}}
+	want := []Entry{{Name: "real", IsDir: true}, {Name: "zdir", IsDir: true}, {Name: "file"}, {Name: "link", IsLink: true}}
 	if !slices.Equal(got, want) {
 		t.Errorf("List = %v; want %v", got, want)
 	}

@@ -3,6 +3,7 @@ package scan
 
 import (
 	"cmp"
+	"io/fs"
 	"os"
 	"slices"
 	"strings"
@@ -14,6 +15,9 @@ type Entry struct {
 	// IsDir reports whether the entry is a folder. It is false for symbolic
 	// links and junctions, whatever they point to, since links are not followed.
 	IsDir bool
+	// IsLink reports whether the entry is a symbolic link or a Windows
+	// junction, which Go reports as an irregular file.
+	IsLink bool
 }
 
 // List reads the immediate entries of dir, leaving out hidden ones, and
@@ -29,7 +33,11 @@ func List(dir *os.File) ([]Entry, error) {
 		if isHidden(e) {
 			continue
 		}
-		entries = append(entries, Entry{Name: e.Name(), IsDir: e.IsDir()})
+		entries = append(entries, Entry{
+			Name:   e.Name(),
+			IsDir:  e.IsDir(),
+			IsLink: e.Type()&(fs.ModeSymlink|fs.ModeIrregular) != 0,
+		})
 	}
 	slices.SortFunc(entries, compare)
 	return entries, nil

@@ -4,7 +4,7 @@ Hedgecut (`hedgecut`) is a terminal-base UI for filesystem cleanup, combining tr
 
 ## Usage
 
-Hedgecut is in early development: it can list a folder, but navigation, sizes, and comparison aren't implemented yet.
+Hedgecut is in early development: it can list a folder with each entry's details, but navigation, folder sizes, and comparison aren't implemented yet.
 
 ```sh
 hedgecut             # list the current folder
@@ -13,7 +13,7 @@ hedgecut --help      # show usage
 hedgecut --version   # show the installed version
 ```
 
-Running `hedgecut` with no arguments lists the immediate contents of the current folder, folders first, with hidden files left out. Give it a folder path to list that folder instead; it accepts one path for now. Scroll with the arrow keys, Page Up/Page Down, and Home/End, and quit with `q` or `Ctrl+C`.
+Running `hedgecut` with no arguments lists the immediate contents of the current folder, folders first, with hidden files left out. Give it a folder path to list that folder instead; it accepts one path for now. Each entry shows its type (from its extension, e.g. Image or Archive), size, and modification time, plus its creation time when the folder's filesystem records one; on a narrow terminal, the less important columns are hidden. Scroll with the arrow keys, Page Up/Page Down, and Home/End, and quit with `q` or `Ctrl+C`.
 
 ## Goals
 
