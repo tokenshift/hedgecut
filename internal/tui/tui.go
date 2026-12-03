@@ -1,5 +1,5 @@
-// Package tui is hedgecut's terminal user interface: a tree view of a folder's
-// immediate entries, built on Bubble Tea.
+// Package tui is hedgecut's terminal user interface: a table of a folder's
+// immediate entries and their details, built on Bubble Tea.
 package tui
 
 import (
@@ -18,16 +18,24 @@ import (
 
 const keyHelp = "↑/↓ pgup/pgdn home/end scroll · q quit"
 
+// detailsChunk is how many entries' details are looked up per message, so
+// they fill in progressively in a large folder.
+const detailsChunk = 100
+
 // Model is the Bubble Tea model for the folder view.
 type Model struct {
 	root    string
 	dir     *os.File
 	entries []scan.Entry
-	loaded  bool
-	err     error
-	width   int
-	height  int
-	offset  int // index of the first visible entry
+	// details holds the details of entries[:len(details)]; the rest are still
+	// being looked up.
+	details     []scan.Details
+	showCreated bool
+	loaded      bool
+	err         error
+	width       int
+	height      int
+	offset      int // index of the first visible entry
 }
 
 // New returns a model that lists dir, whose absolute path is root. The model
@@ -43,8 +51,13 @@ func (m Model) Err() error {
 }
 
 type loadedMsg struct {
-	entries []scan.Entry
-	err     error
+	entries     []scan.Entry
+	showCreated bool
+	err         error
+}
+
+type detailsMsg struct {
+	details []scan.Details
 }
 
 // Init starts reading the folder in the background.
@@ -52,24 +65,47 @@ func (m Model) Init() tea.Cmd {
 	dir := m.dir
 	return func() tea.Msg {
 		entries, err := scan.List(dir)
+		showCreated := err == nil && scan.RecordsCreation(dir)
 		// The folder was only read, so a close error loses nothing.
 		_ = dir.Close()
-		return loadedMsg{entries, err}
+		return loadedMsg{entries, showCreated, err}
+	}
+}
+
+// lookUpDetails returns a command that looks up the next chunk of entries'
+// details, or nil once every entry has them.
+func (m Model) lookUpDetails() tea.Cmd {
+	start := len(m.details)
+	if start == len(m.entries) {
+		return nil
+	}
+	root, chunk := m.root, m.entries[start:min(start+detailsChunk, len(m.entries))]
+	return func() tea.Msg {
+		details := make([]scan.Details, len(chunk))
+		for i, e := range chunk {
+			details[i] = scan.Lookup(root, e.Name)
+		}
+		return detailsMsg{details}
 	}
 }
 
 // Update handles terminal resizes, key presses, and the folder's contents
-// arriving.
+// and details arriving.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	var cmd tea.Cmd
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 	case loadedMsg:
 		m.loaded = true
-		m.entries, m.err = msg.entries, msg.err
+		m.entries, m.showCreated, m.err = msg.entries, msg.showCreated, msg.err
 		if m.err != nil {
 			return m, tea.Quit
 		}
+		cmd = m.lookUpDetails()
+	case detailsMsg:
+		m.details = append(m.details, msg.details...)
+		cmd = m.lookUpDetails()
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "q", "ctrl+c":
@@ -89,16 +125,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	m.offset = max(0, min(m.offset, len(m.entries)-m.rows()))
-	return m, nil
+	return m, cmd
 }
 
-// rows returns how many entries fit between the root line and the footer.
+// rows returns how many entries fit between the header and the footer.
 func (m Model) rows() int {
-	return max(0, m.height-2)
+	return max(0, m.height-3)
 }
 
-// View renders the root path, a screenful of entries, and a footer with the
-// scroll position and keys, cut to the terminal's size.
+// View renders the root path, a header, a screenful of entries with the
+// columns that fit, and a footer with the scroll position and keys, cut to
+// the terminal's size.
 func (m Model) View() tea.View {
 	var view tea.View
 	view.AltScreen = true
@@ -106,7 +143,12 @@ func (m Model) View() tea.View {
 		return view
 	}
 
-	lines := []string{displayName(m.root)}
+	columns, nameWidth := layout(m.width, m.showCreated)
+	titles := make([]string, len(columns))
+	for i, c := range columns {
+		titles[i] = c.title
+	}
+	lines := []string{displayName(m.root), tableRow("Name", nameWidth, columns, titles)}
 	rows := m.rows()
 	var list []string
 	switch {
@@ -115,12 +157,8 @@ func (m Model) View() tea.View {
 	case len(m.entries) == 0:
 		list = []string{"  (nothing to show)"}
 	default:
-		for _, e := range m.entries[m.offset:min(m.offset+rows, len(m.entries))] {
-			name := displayName(e.Name)
-			if e.IsDir {
-				name += "/"
-			}
-			list = append(list, "  "+name)
+		for i := m.offset; i < min(m.offset+rows, len(m.entries)); i++ {
+			list = append(list, m.entryRow(i, nameWidth, columns))
 		}
 	}
 	for len(list) < rows {
@@ -139,6 +177,20 @@ func (m Model) View() tea.View {
 		MaxHeight(m.height).
 		Render(strings.Join(lines, "\n")))
 	return view
+}
+
+// entryRow renders entry i's name and its cells in columns.
+func (m Model) entryRow(i, nameWidth int, columns []column) string {
+	e := m.entries[i]
+	var d *scan.Details
+	if i < len(m.details) {
+		d = &m.details[i]
+	}
+	cells := make([]string, len(columns))
+	for j, c := range columns {
+		cells[j] = c.value(e, d)
+	}
+	return tableRow(nameCell(e, nameWidth), nameWidth, columns, cells)
 }
 
 // displayName returns name as is if it is valid UTF-8 and printable, and

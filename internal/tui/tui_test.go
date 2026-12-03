@@ -13,6 +13,24 @@ import (
 
 const root = "/home/user/project"
 
+// width is a terminal width that fits Name, Size, and Modified, with 30
+// cells for Name.
+const width = 60
+
+// header is the header row at width without Created.
+var header = fmt.Sprintf("  %-30s  %8s  %s", "Name", "Size", "Modified")
+
+// pending returns the row for a file named name whose details haven't arrived.
+func pending(name string) string {
+	return fmt.Sprintf("  %-30s  %8s  %s", name, loadingCell, loadingCell)
+}
+
+// pendingFolder returns the row for a folder named name whose details haven't
+// arrived.
+func pendingFolder(name string) string {
+	return fmt.Sprintf("  %-30s  %8s  %s", name+"/", "", loadingCell)
+}
+
 // send feeds msgs to m in order and returns the resulting model and the
 // command from the last message.
 func send(m Model, msgs ...tea.Msg) (Model, tea.Cmd) {
@@ -82,11 +100,12 @@ func assertView(t *testing.T, m Model, want ...string) {
 
 func TestViewListsEntriesUnderRoot(t *testing.T) {
 	t.Parallel()
-	m := loaded(t, 60, 6, scan.Entry{Name: "docs", IsDir: true}, scan.Entry{Name: "main.go"})
+	m := loaded(t, width, 7, scan.Entry{Name: "docs", IsDir: true}, scan.Entry{Name: "main.go"})
 	assertView(t, m,
 		root,
-		"  docs/",
-		"  main.go",
+		header,
+		pendingFolder("docs"),
+		pending("main.go"),
 		"",
 		"",
 		keyHelp,
@@ -95,7 +114,7 @@ func TestViewListsEntriesUnderRoot(t *testing.T) {
 
 func TestViewUsesNoColor(t *testing.T) {
 	t.Parallel()
-	m := loaded(t, 60, 6, scan.Entry{Name: "docs", IsDir: true}, scan.Entry{Name: "main.go"})
+	m := loaded(t, width, 7, scan.Entry{Name: "docs", IsDir: true}, scan.Entry{Name: "main.go"})
 	if got := m.View().Content; strings.Contains(got, "\x1b") {
 		t.Errorf("View() contains an escape sequence: %q", got)
 	}
@@ -103,13 +122,13 @@ func TestViewUsesNoColor(t *testing.T) {
 
 func TestViewShowsLoadingUntilListed(t *testing.T) {
 	t.Parallel()
-	m, _ := send(New(root, nil), tea.WindowSizeMsg{Width: 60, Height: 4})
-	assertView(t, m, root, "  Loading…", "", keyHelp)
+	m, _ := send(New(root, nil), tea.WindowSizeMsg{Width: width, Height: 5})
+	assertView(t, m, root, header, "  Loading…", "", keyHelp)
 }
 
 func TestQuitWorksWhileLoading(t *testing.T) {
 	t.Parallel()
-	m, _ := send(New(root, nil), tea.WindowSizeMsg{Width: 60, Height: 4})
+	m, _ := send(New(root, nil), tea.WindowSizeMsg{Width: width, Height: 5})
 	if _, cmd := send(m, key("q")); !isQuit(cmd) {
 		t.Error("q while loading did not quit")
 	}
@@ -117,13 +136,13 @@ func TestQuitWorksWhileLoading(t *testing.T) {
 
 func TestViewShowsMessageForEmptyFolder(t *testing.T) {
 	t.Parallel()
-	assertView(t, loaded(t, 60, 4), root, "  (nothing to show)", "", keyHelp)
+	assertView(t, loaded(t, width, 5), root, header, "  (nothing to show)", "", keyHelp)
 }
 
 func TestQuitKeys(t *testing.T) {
 	t.Parallel()
 	for _, k := range []string{"q", "ctrl+c"} {
-		if _, cmd := send(loaded(t, 60, 6, numbered(3)...), key(k)); !isQuit(cmd) {
+		if _, cmd := send(loaded(t, width, 7, numbered(3)...), key(k)); !isQuit(cmd) {
 			t.Errorf("%s did not quit", k)
 		}
 	}
@@ -134,7 +153,7 @@ func TestQuitKeys(t *testing.T) {
 
 func TestOtherKeysDoNotQuit(t *testing.T) {
 	t.Parallel()
-	if _, cmd := send(loaded(t, 60, 6, numbered(3)...), key("x")); cmd != nil {
+	if _, cmd := send(loaded(t, width, 7, numbered(3)...), key("x")); cmd != nil {
 		t.Error("x returned a command; want none")
 	}
 }
@@ -153,13 +172,14 @@ func TestReadErrorQuitsAndIsReported(t *testing.T) {
 
 func TestViewShowsScreenfulWithPosition(t *testing.T) {
 	t.Parallel()
-	m := loaded(t, 60, 6, numbered(10)...)
+	m := loaded(t, width, 7, numbered(10)...)
 	assertView(t, m,
 		root,
-		"  file00",
-		"  file01",
-		"  file02",
-		"  file03",
+		header,
+		pending("file00"),
+		pending("file01"),
+		pending("file02"),
+		pending("file03"),
 		"↑0 ↓6  "+keyHelp,
 	)
 }
@@ -185,7 +205,7 @@ func TestScrollKeys(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(strings.Join(tt.keys, ","), func(t *testing.T) {
 			t.Parallel()
-			m := loaded(t, 60, 10, numbered(50)...)
+			m := loaded(t, width, 11, numbered(50)...)
 			for _, k := range tt.keys {
 				m, _ = send(m, key(k))
 			}
@@ -198,19 +218,20 @@ func TestScrollKeys(t *testing.T) {
 
 func TestViewAtEndShowsLastEntries(t *testing.T) {
 	t.Parallel()
-	m, _ := send(loaded(t, 60, 5, numbered(10)...), key("end"))
+	m, _ := send(loaded(t, width, 6, numbered(10)...), key("end"))
 	assertView(t, m,
 		root,
-		"  file07",
-		"  file08",
-		"  file09",
+		header,
+		pending("file07"),
+		pending("file08"),
+		pending("file09"),
 		"↑7 ↓0  "+keyHelp,
 	)
 }
 
 func TestNoScrollWhenEverythingFits(t *testing.T) {
 	t.Parallel()
-	m, _ := send(loaded(t, 60, 10, numbered(3)...), key("down"), key("end"))
+	m, _ := send(loaded(t, width, 11, numbered(3)...), key("down"), key("end"))
 	if m.offset != 0 {
 		t.Errorf("offset = %d; want 0", m.offset)
 	}
@@ -218,11 +239,11 @@ func TestNoScrollWhenEverythingFits(t *testing.T) {
 
 func TestResizeKeepsScrollInBounds(t *testing.T) {
 	t.Parallel()
-	m, _ := send(loaded(t, 60, 10, numbered(50)...), key("end"), tea.WindowSizeMsg{Width: 60, Height: 30})
+	m, _ := send(loaded(t, width, 11, numbered(50)...), key("end"), tea.WindowSizeMsg{Width: width, Height: 31})
 	if want := 50 - 28; m.offset != want {
 		t.Errorf("offset = %d; want %d so the last entry is on the last row", m.offset, want)
 	}
-	m, _ = send(m, tea.WindowSizeMsg{Width: 60, Height: 100})
+	m, _ = send(m, tea.WindowSizeMsg{Width: width, Height: 101})
 	if m.offset != 0 {
 		t.Errorf("offset = %d; want 0 once everything fits", m.offset)
 	}
@@ -255,7 +276,7 @@ func TestViewIsEmptyBeforeSizeIsKnown(t *testing.T) {
 
 func TestViewUsesAltScreen(t *testing.T) {
 	t.Parallel()
-	if !loaded(t, 60, 6).View().AltScreen {
+	if !loaded(t, width, 7).View().AltScreen {
 		t.Error("View().AltScreen = false; want true")
 	}
 }
@@ -280,11 +301,12 @@ func TestDisplayNameEscapesUnprintable(t *testing.T) {
 
 func TestViewKeepsLayoutWithUnprintableNames(t *testing.T) {
 	t.Parallel()
-	m := loaded(t, 60, 5, scan.Entry{Name: "new\nline"}, scan.Entry{Name: "esc\x1b[2J"})
+	m := loaded(t, width, 6, scan.Entry{Name: "new\nline"}, scan.Entry{Name: "esc\x1b[2J"})
 	assertView(t, m,
 		root,
-		`  "new\nline"`,
-		`  "esc\x1b[2J"`,
+		header,
+		pending(`"new\nline"`),
+		pending(`"esc\x1b[2J"`),
 		"",
 		keyHelp,
 	)
