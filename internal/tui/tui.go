@@ -20,7 +20,7 @@ import (
 	"gitlab.com/tokenshift/hedgecut/internal/scan"
 )
 
-const keyHelp = "↑↓ move · ←→ open/close · shift+←→ scroll · q quit"
+const keyHelp = "↑↓ move · ←→ open/close · shift+←→ scroll · 1-5 sort · 0 unsort · q quit"
 
 // Styles use the terminal's basic colors, so they follow its theme. Bubble
 // Tea drops the colors, keeping bold, faint, and reverse, when NO_COLOR is set
@@ -57,6 +57,9 @@ type Model struct {
 	// showHidden is whether hidden entries are shown everywhere, except in
 	// folders with settings of their own.
 	showHidden bool
+	// sort is the columns entries are sorted by, highest priority first, or
+	// empty for the default order.
+	sort []sortKey
 	// sizes holds the finished folders' sizes by path, and running the
 	// bytes counted so far in unfinished ones.
 	sizes    map[string]scan.Size
@@ -176,7 +179,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "esc":
 			cmd = m.toggleCounting()
 		default:
-			cmd = m.press(msg.String())
+			if !m.sortByKey(msg.String()) {
+				cmd = m.press(msg.String())
+			}
 		}
 	case tea.MouseClickMsg:
 		onFooter := m.height > headerLines && msg.Y == m.height-1
@@ -236,8 +241,8 @@ func (m *Model) press(key string) tea.Cmd {
 		if n.entry.IsDir && !n.expanded {
 			return expand(n)
 		}
-		if n.expanded && len(n.children) > 0 {
-			m.cursor = n.children[0]
+		if n.expanded && i+1 < len(m.list) && m.list[i+1].node != nil && m.list[i+1].node.parent == n {
+			m.cursor = m.list[i+1].node
 		}
 	case "left":
 		switch {
@@ -260,6 +265,10 @@ func (m *Model) press(key string) tea.Cmd {
 // there, and on a folder's marker, or as the second click of a double-click,
 // it also expands or collapses the folder.
 func (m *Model) click(x, y int) tea.Cmd {
+	if y == 1 {
+		m.clickHeader(x)
+		return nil
+	}
 	i := m.offset + y - headerLines
 	if y < headerLines || y-headerLines >= m.rows() || i >= len(m.list) || m.list[i].node == nil {
 		return nil
@@ -286,13 +295,35 @@ func (m *Model) click(x, y int) tea.Cmd {
 	return nil
 }
 
+// clickHeader chooses the column whose heading is at cell x to sort by,
+// unless x is on a border or past the last column.
+func (m *Model) clickHeader(x int) {
+	columns, border := m.layout()
+	if x < border {
+		m.chooseSort(nameColumn.title)
+		return
+	}
+	for _, c := range columns {
+		start := border + ansi.StringWidth(gap)
+		if x >= start && x < start+c.width {
+			m.chooseSort(c.title)
+			return
+		}
+		border = start + c.width
+	}
+}
+
 // refresh rebuilds the visible rows after an update and brings the cursor,
 // scroll offset, and Name scroll back within bounds. Normally the view
-// scrolls to keep the cursor visible; when wheeled, the cursor moves to stay
-// in view instead.
+// scrolls to keep the cursor visible, and keeps its entry on the same screen
+// row when rows move around it; when wheeled, the cursor moves to stay in
+// view instead.
 func (m *Model) refresh(wheeled bool) {
-	old := m.list
-	m.list = flatten(nil, m.tree, m.tree.showsHidden(m.showHidden), m.showHidden, m.spinner())
+	old, oldCursor, screenRow := m.list, m.cursor, m.cursorIndex()-m.offset
+	m.list = flatten(nil, m.tree, m.tree.showsHidden(m.showHidden), m.showHidden, m.spinner(), m.sortOrder())
+	if i := m.cursorIndex(); !wheeled && i >= 0 && m.cursor == oldCursor {
+		m.offset = i - screenRow
+	}
 	if m.cursor != nil && m.cursorIndex() < 0 {
 		m.cursor = m.listedNear(old)
 	}
@@ -442,16 +473,17 @@ func (m Model) View() tea.View {
 	columns, nameWidth := m.layout()
 	titles := make([]string, len(columns))
 	for i, c := range columns {
-		titles[i] = headingStyle.Render(c.title)
+		titles[i] = headingStyle.Render(m.headerTitle(c.title, c.width))
 	}
 	nameTitle := noMarker
 	if m.nameScroll > 0 {
 		nameTitle = scrolledNameMarker
 	}
+	nameTitle += headingStyle.Render(m.headerTitle(nameColumn.title, nameWidth-ansi.StringWidth(nameTitle)))
 	blanks := make([]string, len(columns))
 	lines := []string{
 		m.pathLine(),
-		tableRow(nameTitle+headingStyle.Render("Name"), nameWidth, columns, titles, false),
+		tableRow(nameTitle, nameWidth, columns, titles, false),
 		ruleRow(nameWidth, columns),
 	}
 	rows := m.rows()

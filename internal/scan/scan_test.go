@@ -65,8 +65,8 @@ func TestListSortsFoldersFirstThenNameIgnoringCase(t *testing.T) {
 func TestCompareBreaksCaseOnlyTiesDeterministically(t *testing.T) {
 	t.Parallel()
 	upper, lower := Entry{Name: "A"}, Entry{Name: "a"}
-	if compare(upper, lower) >= 0 || compare(lower, upper) <= 0 {
-		t.Errorf("compare(A, a) = %d, compare(a, A) = %d; want A before a", compare(upper, lower), compare(lower, upper))
+	if Compare(upper, lower) >= 0 || Compare(lower, upper) <= 0 {
+		t.Errorf("Compare(A, a) = %d, Compare(a, A) = %d; want A before a", Compare(upper, lower), Compare(lower, upper))
 	}
 }
 

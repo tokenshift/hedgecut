@@ -5,7 +5,6 @@ Planned work that isn't specced yet. This is a list of intentions, not commitmen
 ## Next
 
 - **Movable columns.** Click and drag on column boundaries to expand or shrink them, or completely hide certain columns.
-- **Sorting.** Pick which column to sort by; name is the default.
 
 ## Later
 

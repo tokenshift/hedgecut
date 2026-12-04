@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -67,7 +68,10 @@ type node struct {
 	children []*node
 	// detailed is how many children have their details.
 	detailed int
-	own      setting
+	// sorted is children in the order they were last listed in under a
+	// sort, kept so that sorting again starts from nearly sorted entries.
+	sorted []*node
+	own    setting
 }
 
 // showsHidden reports whether hidden entries are shown in folder n, where
@@ -155,8 +159,9 @@ func (r listRow) width() int {
 // flatten appends the rows for folder's contents, and those of its expanded
 // subfolders, to rows. Hidden entries are left out where they aren't shown;
 // shown says whether they are in folder, global is the setting everywhere,
-// and spinner the progress indicator for folders being listed.
-func flatten(rows []listRow, folder *node, shown, global bool, spinner string) []listRow {
+// spinner the progress indicator for folders being listed, and order, if not
+// nil, the order to list each folder's entries in instead of the default.
+func flatten(rows []listRow, folder *node, shown, global bool, spinner string, order func(a, b *node) int) []listRow {
 	depth := folder.depth + 1
 	if folder.state == loading {
 		return append(rows, listRow{placeholder: "Loading" + spinner, loading: true, depth: depth})
@@ -164,8 +169,18 @@ func flatten(rows []listRow, folder *node, shown, global bool, spinner string) [
 	if folder.state == failed {
 		return append(rows, listRow{placeholder: "(cannot read: " + reason(folder.err) + ")", depth: depth})
 	}
+	children := folder.children
+	if order != nil {
+		// Sorting a copy keeps children in listing order, which looking up
+		// details relies on.
+		if folder.sorted == nil {
+			folder.sorted = slices.Clone(folder.children)
+		}
+		slices.SortFunc(folder.sorted, order)
+		children = folder.sorted
+	}
 	empty := true
-	for _, child := range folder.children {
+	for _, child := range children {
 		if child.entry.Hidden && !shown {
 			continue
 		}
@@ -176,7 +191,7 @@ func flatten(rows []listRow, folder *node, shown, global bool, spinner string) [
 		}
 		rows = append(rows, r)
 		if child.expanded {
-			rows = flatten(rows, child, child.own.resolve(shown), global, spinner)
+			rows = flatten(rows, child, child.own.resolve(shown), global, spinner, order)
 		}
 	}
 	if empty {
@@ -249,6 +264,7 @@ func toggle(n *node) tea.Cmd {
 // setEntries makes entries folder's children.
 func (folder *node) setEntries(entries []scan.Entry) {
 	folder.state = ready
+	folder.sorted = nil
 	folder.children = make([]*node, len(entries))
 	for i, e := range entries {
 		folder.children[i] = &node{entry: e, parent: folder, depth: folder.depth + 1, path: filepath.Join(folder.path, e.Name)}
