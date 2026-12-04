@@ -75,7 +75,11 @@ type Model struct {
 	offset       int // index of the first visible row
 	nameScroll   int // cells the Name column is scrolled sideways
 	lastClick    click
-	now          func() time.Time
+	// frame is the progress indicator's frame, and ticking whether the next
+	// one is pending.
+	frame   int
+	ticking bool
+	now     func() time.Time
 }
 
 // click is a left click on an entry, kept to recognize a double-click.
@@ -115,8 +119,8 @@ func (m Model) Init() tea.Cmd {
 	}
 }
 
-// Update handles terminal resizes, keys, the mouse, and folders' contents and
-// details arriving.
+// Update handles terminal resizes, keys, the mouse, folders' contents and
+// details arriving, and the progress indicator's frames.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	// wheeled is set when the view scrolled by itself, so the cursor follows
@@ -148,6 +152,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case progressMsg:
 		cmd = m.applyProgress(msg)
+	case frameMsg:
+		m.frame++
+		m.ticking = false
 	case detailsMsg:
 		folder := msg.folder
 		if folder.gen != msg.gen || folder.state != ready {
@@ -202,7 +209,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	m.refresh(wheeled)
-	return m, cmd
+	return m, tea.Batch(cmd, m.animate())
 }
 
 // press handles a key other than quit.
@@ -285,7 +292,7 @@ func (m *Model) click(x, y int) tea.Cmd {
 // in view instead.
 func (m *Model) refresh(wheeled bool) {
 	old := m.list
-	m.list = flatten(nil, m.tree, m.tree.showsHidden(m.showHidden), m.showHidden)
+	m.list = flatten(nil, m.tree, m.tree.showsHidden(m.showHidden), m.showHidden, m.spinner())
 	if m.cursor != nil && m.cursorIndex() < 0 {
 		m.cursor = m.listedNear(old)
 	}

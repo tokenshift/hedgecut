@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 
@@ -53,13 +54,13 @@ func footer(w int, position string) string {
 
 // pending returns the row for a file named name whose details haven't arrived.
 func pending(name string) string {
-	return row(name, loadingCell, loadingCell)
+	return row(name, spinnerFrames[0], spinnerFrames[0])
 }
 
 // pendingFolder returns the row for a collapsed folder named name whose
 // details haven't arrived, and that counting didn't reach.
 func pendingFolder(name string) string {
-	return collapsedRow(row(name+"/", unreportedCell, loadingCell))
+	return collapsedRow(row(name+"/", unreportedCell, spinnerFrames[0]))
 }
 
 // collapsedRow returns line, a row at depth 0, with a collapsed folder's
@@ -186,7 +187,7 @@ func TestViewListsEntriesUnderRoot(t *testing.T) {
 func TestViewShowsLoadingUntilListed(t *testing.T) {
 	t.Parallel()
 	m, _ := send(New(root, nil), tea.WindowSizeMsg{Width: width, Height: 6})
-	assertView(t, m, root, header, underHeader, row("Loading…", "", ""), blank, footer(width, ""))
+	assertView(t, m, root, header, underHeader, row("Loading"+spinnerFrames[0], "", ""), blank, footer(width, ""))
 }
 
 func TestQuitWorksWhileLoading(t *testing.T) {
@@ -378,4 +379,11 @@ func TestViewKeepsLayoutWithUnprintableNames(t *testing.T) {
 		blank,
 		footer(width, ""),
 	)
+}
+
+// TestMain stubs the progress indicator's timer, so no test waits on it;
+// tests advance frames by sending frameMsg themselves.
+func TestMain(m *testing.M) {
+	tick = func() tea.Cmd { return nil }
+	os.Exit(m.Run())
 }

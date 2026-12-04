@@ -385,7 +385,7 @@ func TestExpandShowsLoading(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("expanding alpha started no read")
 	}
-	if got := names(m)[:3]; !slices.Equal(got, []string{"▾ alpha/", "    Loading…", "▸ empty/"}) {
+	if got := names(m)[:3]; !slices.Equal(got, []string{"▾ alpha/", "    Loading" + spinnerFrames[0], "▸ empty/"}) {
 		t.Errorf("names while loading = %q", got)
 	}
 	m, _ = send(m, key("down"))
@@ -418,7 +418,7 @@ func TestCollapseAbandonsLoad(t *testing.T) {
 		t.Fatal("expanding alpha again started no read")
 	}
 	m, _ = send(m, stale)
-	if got := names(m)[1]; got != "    Loading…" {
+	if got := names(m)[1]; got != "    Loading"+spinnerFrames[0] {
 		t.Errorf("after the stale result, row = %q; want still loading", got)
 	}
 	m, _ = drain(m, second)

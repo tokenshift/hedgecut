@@ -89,8 +89,8 @@ func TestToggleReadsNothing(t *testing.T) {
 		if cmd != nil {
 			t.Errorf("%v returned a command; want none", msg)
 		}
-		if slices.ContainsFunc(names(next), func(n string) bool { return strings.Contains(n, "Loading…") }) {
-			t.Errorf("%v shows Loading…: %v", msg, names(next))
+		if slices.ContainsFunc(names(next), func(n string) bool { return strings.Contains(n, "Loading") }) {
+			t.Errorf("%v shows Loading: %v", msg, names(next))
 		}
 		if slices.Equal(names(next), names(m)) && next.showHidden == m.showHidden {
 			t.Errorf("%v changed nothing", msg)

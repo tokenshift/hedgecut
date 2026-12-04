@@ -119,6 +119,7 @@ func (n *node) symbol(global bool) string {
 type listRow struct {
 	node        *node // nil for a placeholder
 	placeholder string
+	loading     bool // the placeholder for a folder being listed
 	depth       int
 	// tail follows the name and is kept when it is truncated: a folder's "/"
 	// and its symbol.
@@ -153,12 +154,12 @@ func (r listRow) width() int {
 
 // flatten appends the rows for folder's contents, and those of its expanded
 // subfolders, to rows. Hidden entries are left out where they aren't shown;
-// shown says whether they are in folder, and global is the setting
-// everywhere.
-func flatten(rows []listRow, folder *node, shown, global bool) []listRow {
+// shown says whether they are in folder, global is the setting everywhere,
+// and spinner the progress indicator for folders being listed.
+func flatten(rows []listRow, folder *node, shown, global bool, spinner string) []listRow {
 	depth := folder.depth + 1
 	if folder.state == loading {
-		return append(rows, listRow{placeholder: "Loading…", depth: depth})
+		return append(rows, listRow{placeholder: "Loading" + spinner, loading: true, depth: depth})
 	}
 	if folder.state == failed {
 		return append(rows, listRow{placeholder: "(cannot read: " + reason(folder.err) + ")", depth: depth})
@@ -175,7 +176,7 @@ func flatten(rows []listRow, folder *node, shown, global bool) []listRow {
 		}
 		rows = append(rows, r)
 		if child.expanded {
-			rows = flatten(rows, child, child.own.resolve(shown), global)
+			rows = flatten(rows, child, child.own.resolve(shown), global, spinner)
 		}
 	}
 	if empty {

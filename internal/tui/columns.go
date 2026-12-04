@@ -23,7 +23,6 @@ const (
 	minNameWidth = 20
 	ellipsis     = "…"
 
-	loadingCell    = "…"
 	unreadableCell = "?"
 	unreportedCell = "—"
 )
@@ -46,14 +45,14 @@ var (
 			return m.sizeCell(n.path)
 		}
 		d := n.details
-		if cell, ok := detailsState(d); !ok {
+		if cell, ok := m.detailsState(d); !ok {
 			return cell
 		}
 		return formatSize(d.Size)
 	}}
-	createdColumn = column{title: "Created", width: 16, value: func(n *node, _ Model) string {
+	createdColumn = column{title: "Created", width: 16, value: func(n *node, m Model) string {
 		d := n.details
-		if cell, ok := detailsState(d); !ok {
+		if cell, ok := m.detailsState(d); !ok {
 			return cell
 		}
 		if d.Created.IsZero() {
@@ -61,9 +60,9 @@ var (
 		}
 		return formatTime(d.Created)
 	}}
-	modifiedColumn = column{title: "Modified", width: 16, value: func(n *node, _ Model) string {
+	modifiedColumn = column{title: "Modified", width: 16, value: func(n *node, m Model) string {
 		d := n.details
-		if cell, ok := detailsState(d); !ok {
+		if cell, ok := m.detailsState(d); !ok {
 			return cell
 		}
 		return formatTime(d.Modified)
@@ -72,10 +71,10 @@ var (
 
 // detailsState returns the cell to show instead of a value, and false, while
 // d hasn't arrived or couldn't be read.
-func detailsState(d *scan.Details) (string, bool) {
+func (m Model) detailsState(d *scan.Details) (string, bool) {
 	switch {
 	case d == nil:
-		return loadingCell, false
+		return m.spinner(), false
 	case d.Err != nil:
 		return unreadableCell, false
 	}
