@@ -126,9 +126,9 @@ func (m Model) sizeCell(path string) string {
 		return ""
 	case counting:
 		if running {
-			return formatSize(bytes) + ellipsis
+			return formatSize(bytes) + m.spinner()
 		}
-		return loadingCell
+		return m.spinner()
 	case stopping, stopped:
 		if running {
 			return partialMark + formatSize(bytes)
@@ -143,7 +143,7 @@ func (m Model) sizeCell(path string) string {
 func (m Model) countText() string {
 	switch m.counting {
 	case counting:
-		return "counting: " + groupDigits(m.items) + " items"
+		return "counting: " + groupDigits(m.items) + " items " + m.spinner()
 	case stopping, stopped:
 		return "counting stopped"
 	case notCounting, counted:

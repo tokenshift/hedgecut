@@ -138,12 +138,12 @@ func TestSizeCells(t *testing.T) {
 	t.Parallel()
 	a, b := filepath.Join(root, "a"), filepath.Join(root, "b")
 	m := synthetic(t)
-	if got := sizeCellOf(t, m, "a/"); got != loadingCell {
-		t.Errorf("before progress, a = %q; want %q", got, loadingCell)
+	if got := sizeCellOf(t, m, "a/"); got != spinnerFrames[0] {
+		t.Errorf("before progress, a = %q; want %q", got, spinnerFrames[0])
 	}
 	m, _ = send(m, progress(nil, scan.Running{Path: root, Bytes: 1 << 20}, scan.Running{Path: a, Bytes: 340 << 20}))
-	if got := sizeCellOf(t, m, "a/"); got != "340 MiB…" {
-		t.Errorf("running a = %q; want 340 MiB…", got)
+	if got, want := sizeCellOf(t, m, "a/"), "340 MiB"+spinnerFrames[0]; got != want {
+		t.Errorf("running a = %q; want %q", got, want)
 	}
 	m, _ = send(m, progress(map[string]scan.Size{a: {Bytes: 1023 << 20, Partial: true}, b: {Elsewhere: true}}))
 	if got := sizeCellOf(t, m, "a/"); got != "≥1023 MiB" {
@@ -165,8 +165,8 @@ func TestRootTotal(t *testing.T) {
 		msg  progressMsg
 		want string
 	}{
-		{progress(nil), root + " — " + loadingCell},
-		{progress(nil, scan.Running{Path: root, Bytes: 2048}), root + " — 2.0 KiB…"},
+		{progress(nil), root + " — " + spinnerFrames[0]},
+		{progress(nil, scan.Running{Path: root, Bytes: 2048}), root + " — 2.0 KiB" + spinnerFrames[0]},
 		{progressMsg{progress: scan.Progress{Running: []scan.Running{{Path: root, Bytes: 2048}}}, final: true, stopped: true}, root + " — ≥2.0 KiB"},
 		{progressMsg{progress: scan.Progress{Done: map[string]scan.Size{root: {Bytes: 12 << 30}}}, final: true}, root + " — 12 GiB"},
 	} {
@@ -215,7 +215,7 @@ func TestExpandShowsKnownSize(t *testing.T) {
 func TestCountingFooter(t *testing.T) {
 	t.Parallel()
 	m, _ := send(synthetic(t), progress(nil))
-	if got, want := footerLine(m), "hidden: off (./>) · counting: 12,345 items (esc) · "; !strings.HasPrefix(got, want) {
+	if got, want := footerLine(m), "hidden: off (./>) · counting: 12,345 items "+spinnerFrames[0]+" (esc) · "; !strings.HasPrefix(got, want) {
 		t.Errorf("footer = %q; want it to start with %q", got, want)
 	}
 	m, _ = send(m, key("esc"))

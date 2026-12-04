@@ -173,7 +173,7 @@ func TestDetailsArriveInChunksAfterNames(t *testing.T) {
 		t.Errorf("detailed = %d; want %d", m.tree.detailed, detailsChunk)
 	}
 	m, _ = send(m, key("end"))
-	if got := viewLines(m)[4]; !strings.Contains(got, loadingCell) {
+	if got := viewLines(m)[4]; !strings.Contains(got, spinnerFrames[0]) {
 		t.Errorf("last row = %q; want placeholders before its chunk arrives", got)
 	}
 
