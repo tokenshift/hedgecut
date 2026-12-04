@@ -17,6 +17,7 @@ func list(path string) ([]item, error) {
 	items := make([]item, len(entries))
 	for i, e := range entries {
 		items[i].name = e.Name()
+		items[i].hidden = isHidden(e)
 		info, err := e.Info()
 		if err != nil {
 			items[i].err = err

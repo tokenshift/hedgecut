@@ -79,6 +79,7 @@ func parseRecord(rec []byte, volume uint64) (item, bool) {
 		return item{}, false
 	}
 	attrs := binary.LittleEndian.Uint32(rec[attributesOff:])
+	it.hidden = hiddenBy(it.name, attrs)
 	reparse := attrs&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0
 	it.size = int64(binary.LittleEndian.Uint64(rec[endOfFileOffset:]))
 	switch {

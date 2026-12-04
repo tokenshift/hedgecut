@@ -3,6 +3,7 @@ package scan
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"time"
 )
 
@@ -64,6 +65,9 @@ type item struct {
 	hasID bool
 	// err is set if the entry's details couldn't be read.
 	err error
+	// hidden reports a hidden entry, as for List, which is counted after its
+	// folder's other entries.
+	hidden bool
 }
 
 // frame is a folder being counted.
@@ -82,6 +86,8 @@ type frame struct {
 // Count adds up the size of every folder beneath root, root included,
 // reading only metadata. Links aren't followed, a file with several hard
 // links counts once, and a folder on another filesystem isn't counted into.
+// Within each folder, hidden entries are counted after the others, so the
+// sizes of visible folders are finished first.
 // Folders in done, finished by an earlier Count, aren't counted again; links
 // holds the hard-linked files they contain. Count calls report as it goes,
 // at most every reportInterval, and once at the end. It returns early, with
@@ -98,6 +104,15 @@ func count(ctx context.Context, root string, done map[string]Size, links *Links,
 	p := Progress{Done: make(map[string]Size)}
 	push := func(stack []*frame, path string, device uint64) []*frame {
 		items, err := listFolder(path)
+		slices.SortStableFunc(items, func(a, b item) int {
+			switch {
+			case a.hidden == b.hidden:
+				return 0
+			case b.hidden:
+				return -1
+			}
+			return 1
+		})
 		return append(stack, &frame{path: path, device: device, items: items, partial: err != nil})
 	}
 	stack := push(nil, root, rootDevice(root))
