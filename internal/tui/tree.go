@@ -18,6 +18,25 @@ const (
 	noMarker        = "  "
 )
 
+// setting is a folder's own choice about showing hidden entries in it and
+// beneath it.
+type setting int
+
+const (
+	inherit setting = iota
+	show
+	hide
+)
+
+// resolve returns whether hidden entries are shown under s, given whether
+// they would be shown by inheritance.
+func (s setting) resolve(inherited bool) bool {
+	if s == inherit {
+		return inherited
+	}
+	return s == show
+}
+
 type loadState int
 
 const (
@@ -48,6 +67,51 @@ type node struct {
 	children []*node
 	// detailed is how many children have their details.
 	detailed int
+	own      setting
+}
+
+// showsHidden reports whether hidden entries are shown in folder n, where
+// global is the setting everywhere.
+func (n *node) showsHidden(global bool) bool {
+	if n == nil {
+		return global
+	}
+	return n.own.resolve(n.parent.showsHidden(global))
+}
+
+// toggleHidden flips whether hidden entries are shown in folder n and
+// beneath it. The folder keeps a setting of its own only if it differs from
+// what it would inherit.
+func (n *node) toggleHidden(global bool) {
+	want, inherited := !n.showsHidden(global), n.parent.showsHidden(global)
+	switch {
+	case want == inherited:
+		n.own = inherit
+	case want:
+		n.own = show
+	default:
+		n.own = hide
+	}
+}
+
+// clearHidden removes the settings of n and every folder beneath it.
+func (n *node) clearHidden() {
+	n.own = inherit
+	for _, child := range n.children {
+		child.clearHidden()
+	}
+}
+
+// symbol returns the mark shown after folder n's name when its own setting
+// differs from the setting everywhere, or "".
+func (n *node) symbol(global bool) string {
+	switch {
+	case n.own == inherit || (n.own == show) == global:
+		return ""
+	case n.own == show:
+		return " •"
+	}
+	return " ◦"
 }
 
 // listRow is one line of the listing: an entry, or a placeholder beneath an
@@ -56,6 +120,9 @@ type listRow struct {
 	node        *node // nil for a placeholder
 	placeholder string
 	depth       int
+	// tail follows the name and is kept when it is truncated: a folder's "/"
+	// and its symbol.
+	tail string
 }
 
 // prefix returns the indentation and marker that precede r's name.
@@ -79,32 +146,40 @@ func (r listRow) text() string {
 	return displayName(r.node.entry.Name)
 }
 
-// width returns the cells r's full Name text takes, with a folder's "/".
+// width returns the cells r's full Name text takes, with its tail.
 func (r listRow) width() int {
-	w := ansi.StringWidth(r.prefix() + r.text())
-	if r.node != nil && r.node.entry.IsDir {
-		w++
-	}
-	return w
+	return ansi.StringWidth(r.prefix() + r.text() + r.tail)
 }
 
 // flatten appends the rows for folder's contents, and those of its expanded
-// subfolders, to rows.
-func flatten(rows []listRow, folder *node) []listRow {
+// subfolders, to rows. Hidden entries are left out where they aren't shown;
+// shown says whether they are in folder, and global is the setting
+// everywhere.
+func flatten(rows []listRow, folder *node, shown, global bool) []listRow {
 	depth := folder.depth + 1
-	switch {
-	case folder.state == loading:
+	if folder.state == loading {
 		return append(rows, listRow{placeholder: "Loading…", depth: depth})
-	case folder.state == failed:
-		return append(rows, listRow{placeholder: "(cannot read: " + reason(folder.err) + ")", depth: depth})
-	case len(folder.children) == 0:
-		return append(rows, listRow{placeholder: "(nothing to show)", depth: depth})
 	}
+	if folder.state == failed {
+		return append(rows, listRow{placeholder: "(cannot read: " + reason(folder.err) + ")", depth: depth})
+	}
+	empty := true
 	for _, child := range folder.children {
-		rows = append(rows, listRow{node: child, depth: depth})
-		if child.expanded {
-			rows = flatten(rows, child)
+		if child.entry.Hidden && !shown {
+			continue
 		}
+		empty = false
+		r := listRow{node: child, depth: depth}
+		if child.entry.IsDir {
+			r.tail = "/" + child.symbol(global)
+		}
+		rows = append(rows, r)
+		if child.expanded {
+			rows = flatten(rows, child, child.own.resolve(shown), global)
+		}
+	}
+	if empty {
+		rows = append(rows, listRow{placeholder: "(nothing to show)", depth: depth})
 	}
 	return rows
 }

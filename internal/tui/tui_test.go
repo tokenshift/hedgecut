@@ -42,6 +42,12 @@ func ruleLine(nameWidth int, widths ...int) string {
 	return line
 }
 
+// footer returns the footer at width w with hidden entries not shown and the
+// scroll position position (e.g. "↑0 ↓6  "), as cut to the terminal.
+func footer(w int, position string) string {
+	return strings.TrimRight(ansi.Truncate("hidden: off"+indicatorKeys+position+keyHelp, w, ""), " ")
+}
+
 // pending returns the row for a file named name whose details haven't arrived.
 func pending(name string) string {
 	return row(name, loadingCell, loadingCell)
@@ -164,14 +170,14 @@ func TestViewListsEntriesUnderRoot(t *testing.T) {
 		pending("main.go"),
 		blank,
 		blank,
-		keyHelp,
+		footer(width, ""),
 	)
 }
 
 func TestViewShowsLoadingUntilListed(t *testing.T) {
 	t.Parallel()
 	m, _ := send(New(root, nil), tea.WindowSizeMsg{Width: width, Height: 6})
-	assertView(t, m, root, header, underHeader, row("Loading…", "", ""), blank, keyHelp)
+	assertView(t, m, root, header, underHeader, row("Loading…", "", ""), blank, footer(width, ""))
 }
 
 func TestQuitWorksWhileLoading(t *testing.T) {
@@ -184,7 +190,7 @@ func TestQuitWorksWhileLoading(t *testing.T) {
 
 func TestViewShowsMessageForEmptyFolder(t *testing.T) {
 	t.Parallel()
-	assertView(t, loaded(t, width, 6), root, header, underHeader, row("(nothing to show)", "", ""), blank, keyHelp)
+	assertView(t, loaded(t, width, 6), root, header, underHeader, row("(nothing to show)", "", ""), blank, footer(width, ""))
 }
 
 func TestQuitKeys(t *testing.T) {
@@ -230,7 +236,7 @@ func TestViewShowsScreenfulWithPosition(t *testing.T) {
 		pending("file01"),
 		pending("file02"),
 		pending("file03"),
-		"↑0 ↓6  "+keyHelp,
+		footer(width, "↑0 ↓6  "),
 	)
 }
 
@@ -277,7 +283,7 @@ func TestViewAtEndShowsLastEntries(t *testing.T) {
 		pending("file07"),
 		pending("file08"),
 		pending("file09"),
-		"↑7 ↓0  "+keyHelp,
+		footer(width, "↑7 ↓0  "),
 	)
 }
 
@@ -361,6 +367,6 @@ func TestViewKeepsLayoutWithUnprintableNames(t *testing.T) {
 		pending(`"new\nline"`),
 		pending(`"esc\x1b[2J"`),
 		blank,
-		keyHelp,
+		footer(width, ""),
 	)
 }

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"gitlab.com/tokenshift/hedgecut/internal/scan"
@@ -132,27 +133,30 @@ func ruleRow(nameWidth int, columns []column) string {
 
 // nameCell returns r's Name cell: its indentation, a folder's marker, and its
 // name, scrolled scroll cells to the left and cut to width with a trailing
-// "…", keeping a folder's "/". Folder names are styled with folderStyle.
+// "…", keeping its tail. Folder names are styled with folderStyle, hidden
+// entries' names are faint, and the cursor row is reversed.
 func nameCell(r listRow, scroll, width int, selected bool) string {
-	prefix, isDir := r.prefix(), r.node != nil && r.node.entry.IsDir
-	tail := ""
-	if isDir {
-		tail = "/"
-	}
+	prefix := r.prefix()
 	full := prefix + r.text()
-	visible := ansi.Truncate(ansi.Cut(full, scroll, ansi.StringWidth(full)), max(0, width-len(tail)), ellipsis)
+	visible := ansi.Truncate(ansi.Cut(full, scroll, ansi.StringWidth(full)), max(0, width-ansi.StringWidth(r.tail)), ellipsis)
 	visiblePrefix := ansi.TruncateLeft(prefix, scroll, "")
 	if !strings.HasPrefix(visible, visiblePrefix) {
 		visiblePrefix = visible
 	}
-	name := visible[len(visiblePrefix):] + tail
-	switch {
-	case isDir && selected:
-		name = cursorFolderStyle.Render(name)
-	case isDir:
-		name = folderStyle.Render(name)
-	default:
-		name = paint(name, selected)
+	name := visible[len(visiblePrefix):] + r.tail
+	isDir, hidden := r.node != nil && r.node.entry.IsDir, r.node != nil && r.node.entry.Hidden
+	style := lipgloss.NewStyle()
+	if isDir {
+		style = folderStyle
+	}
+	if hidden {
+		style = style.Faint(true)
+	}
+	if selected {
+		style = style.Inherit(cursorStyle)
+	}
+	if isDir || hidden || selected {
+		name = style.Render(name)
 	}
 	return paint(visiblePrefix, selected) + name
 }

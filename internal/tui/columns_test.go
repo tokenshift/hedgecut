@@ -45,7 +45,7 @@ func TestViewShowsAllColumnsInOrderWhenWide(t *testing.T) {
 		collapsedRow(row("src/", "Folder", "", "2026-10-30 12:00")),
 		row("photo.JPG", "Image", "1.2 MiB", "2026-10-30 12:00"),
 		row("notes.xyz", "XYZ", "512 B", "—"),
-		keyHelp,
+		footer(100, ""),
 	)
 }
 
@@ -57,7 +57,7 @@ func TestViewHidesCreatedWhenFolderDoesNotRecordIt(t *testing.T) {
 		fmt.Sprintf("  %-55s │ %-10s │ %8s │ %s", "Name", "Type", "Size", "Modified"),
 		ruleLine(55, 10, 8, 16),
 		fmt.Sprintf("  %-55s │ %-10s │ %8s │ %s", "a.txt", "Document", "1 B", "2026-12-01 17:40"),
-		keyHelp,
+		footer(100, ""),
 	)
 }
 
@@ -159,7 +159,7 @@ func TestDetailsArriveInChunksAfterNames(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("loadedMsg started no details lookup")
 	}
-	assertView(t, m, root, header, underHeader, pending("file00"), pending("file01"), "↑0 ↓148  "+keyHelp)
+	assertView(t, m, root, header, underHeader, pending("file00"), pending("file01"), footer(width, "↑0 ↓148  "))
 	if _, cmd := send(m, key("q")); !isQuit(cmd) {
 		t.Error("q while details load did not quit")
 	}
@@ -261,7 +261,7 @@ func TestLongNamesAreTruncatedKeepingAlignment(t *testing.T) {
 		fmt.Sprintf("  %s… │ %8s │ %s", strings.Repeat("f", 27), "1 B", "2026-12-01 17:40"),
 		// 13 double-width characters and "…" fill 27 of Name's 28 cells.
 		fmt.Sprintf("  %s…  │ %8s │ %s", strings.Repeat("日", 13), "1 B", "2026-12-01 17:40"),
-		keyHelp,
+		footer(width, ""),
 	)
 }
 

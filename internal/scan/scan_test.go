@@ -70,21 +70,13 @@ func TestCompareBreaksCaseOnlyTiesDeterministically(t *testing.T) {
 	}
 }
 
-func TestListOmitsDotEntries(t *testing.T) {
+func TestListMarksDotEntriesHidden(t *testing.T) {
 	t.Parallel()
 	root := makeFixture(t, []string{".git", "src"}, []string{".hidden", "visible"})
 	got := listPath(t, root)
-	want := []Entry{{Name: "src", IsDir: true}, {Name: "visible"}}
+	want := []Entry{{Name: ".git", IsDir: true, Hidden: true}, {Name: "src", IsDir: true}, {Name: ".hidden", Hidden: true}, {Name: "visible"}}
 	if !slices.Equal(got, want) {
 		t.Errorf("List = %v; want %v", got, want)
-	}
-}
-
-func TestListOfOnlyHiddenEntriesIsEmpty(t *testing.T) {
-	t.Parallel()
-	root := makeFixture(t, []string{".cache"}, []string{".profile"})
-	if got := listPath(t, root); len(got) != 0 {
-		t.Errorf("List = %v; want no entries", got)
 	}
 }
 

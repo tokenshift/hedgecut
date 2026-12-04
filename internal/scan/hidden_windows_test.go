@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestListOmitsEntriesWithHiddenAttribute(t *testing.T) {
+func TestListMarksEntriesWithHiddenAttribute(t *testing.T) {
 	t.Parallel()
 	root := makeFixture(t, nil, []string{"secret", "visible"})
 	path, err := syscall.UTF16PtrFromString(filepath.Join(root, "secret"))
@@ -18,7 +18,7 @@ func TestListOmitsEntriesWithHiddenAttribute(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := listPath(t, root)
-	want := []Entry{{Name: "visible"}}
+	want := []Entry{{Name: "secret", Hidden: true}, {Name: "visible"}}
 	if !slices.Equal(got, want) {
 		t.Errorf("List = %v; want %v", got, want)
 	}

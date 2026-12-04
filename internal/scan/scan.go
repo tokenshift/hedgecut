@@ -18,10 +18,13 @@ type Entry struct {
 	// IsLink reports whether the entry is a symbolic link or a Windows
 	// junction, which Go reports as an irregular file.
 	IsLink bool
+	// Hidden reports whether the entry is hidden: its name starts with a dot,
+	// or, on Windows, it has the hidden attribute.
+	Hidden bool
 }
 
-// List reads the immediate entries of dir, leaving out hidden ones, and
-// returns them with folders first, each group sorted by name ignoring case.
+// List reads the immediate entries of dir, marking hidden ones, and returns
+// them with folders first, each group sorted by name ignoring case.
 // It reads the folder once and does not follow links or recurse.
 func List(dir *os.File) ([]Entry, error) {
 	dirEntries, err := dir.ReadDir(-1)
@@ -30,13 +33,11 @@ func List(dir *os.File) ([]Entry, error) {
 	}
 	entries := make([]Entry, 0, len(dirEntries))
 	for _, e := range dirEntries {
-		if isHidden(e) {
-			continue
-		}
 		entries = append(entries, Entry{
 			Name:   e.Name(),
 			IsDir:  e.IsDir(),
 			IsLink: e.Type()&(fs.ModeSymlink|fs.ModeIrregular) != 0,
+			Hidden: isHidden(e),
 		})
 	}
 	slices.SortFunc(entries, compare)
