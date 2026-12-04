@@ -244,8 +244,9 @@ func TestOpenFolderListsHiddenFolder(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	mkdirs(t, dir, ".hidden/visible", ".hidden/.secret")
-	if _, names := mustOpenFolder(t, filepath.Join(dir, ".hidden")); !slices.Equal(names, []string{"visible"}) {
-		t.Errorf("entries = %q; want [visible]", names)
+	// The UI decides whether hidden entries such as .secret are shown.
+	if _, names := mustOpenFolder(t, filepath.Join(dir, ".hidden")); !slices.Equal(names, []string{".secret", "visible"}) {
+		t.Errorf("entries = %q; want [.secret visible]", names)
 	}
 }
 

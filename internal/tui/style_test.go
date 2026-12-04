@@ -54,7 +54,7 @@ func assertBorders(t *testing.T, name string, m Model) {
 	if len(want) > 0 && (want[0] == 0 || want[len(want)-1] >= m.width-1) {
 		t.Errorf("%s: separators at %v form an outer frame at width %d", name, want, m.width)
 	}
-	if footer := lines[len(lines)-1]; !strings.HasPrefix(m.tree.path, lines[0]) || !strings.HasPrefix(footer, "↑") && !strings.HasPrefix(keyHelp, footer) {
+	if footer := lines[len(lines)-1]; !strings.HasPrefix(m.tree.path, lines[0]) || !strings.HasPrefix(footer, "hidden: ") {
 		t.Errorf("%s: want only the path above the header and the footer below the rows, got\n%s", name, strings.Join(lines, "\n"))
 	}
 }
@@ -127,11 +127,11 @@ func TestHeadingStyles(t *testing.T) {
 	if _, ok := headingStyle.GetForeground().(lipgloss.NoColor); !ok {
 		t.Errorf("heading color = %v; want none, to differ from the path", headingStyle.GetForeground())
 	}
-	if want := footerStyle.Render(keyHelp); lines[len(lines)-1] != want {
+	if want := footerStyle.Render(footer(100, "")); lines[len(lines)-1] != want {
 		t.Errorf("footer = %q; want %q", lines[len(lines)-1], want)
 	}
 	scrolled := rawLines(loaded(t, width, 6, numbered(10)...))
-	if want := footerStyle.Render("↑0 ↓8  " + keyHelp); scrolled[len(scrolled)-1] != want {
+	if want := footerStyle.Render(footer(width, "↑0 ↓8  ")); scrolled[len(scrolled)-1] != want {
 		t.Errorf("footer = %q; want %q", scrolled[len(scrolled)-1], want)
 	}
 	if !footerStyle.GetFaint() {

@@ -5,6 +5,7 @@ package tui
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -24,15 +25,15 @@ const keyHelp = "↑↓ move · ←→ open/close · shift+←→ scroll · q qu
 // Tea drops the colors, keeping bold, faint, and reverse, when NO_COLOR is set
 // or the terminal has no color.
 var (
-	pathStyle         = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Cyan)
-	headingStyle      = lipgloss.NewStyle().Bold(true)
-	folderStyle       = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Blue)
-	footerStyle       = lipgloss.NewStyle().Faint(true)
-	cursorStyle       = lipgloss.NewStyle().Reverse(true)
-	cursorFolderStyle = folderStyle.Inherit(cursorStyle)
+	pathStyle    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Cyan)
+	headingStyle = lipgloss.NewStyle().Bold(true)
+	folderStyle  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Blue)
+	footerStyle  = lipgloss.NewStyle().Faint(true)
+	cursorStyle  = lipgloss.NewStyle().Reverse(true)
 )
 
 const (
+	indicatorKeys       = " (./>) · "
 	scrolledNameMarker  = "‹ "
 	headerLines         = 3 // the path, the header, and the rule under it
 	wheelRows           = 3
@@ -52,13 +53,16 @@ type Model struct {
 	list        []listRow
 	cursor      *node
 	showCreated bool
-	err         error
-	width       int
-	height      int
-	offset      int // index of the first visible row
-	nameScroll  int // cells the Name column is scrolled sideways
-	lastClick   click
-	now         func() time.Time
+	// showHidden is whether hidden entries are shown everywhere, except in
+	// folders with settings of their own.
+	showHidden bool
+	err        error
+	width      int
+	height     int
+	offset     int // index of the first visible row
+	nameScroll int // cells the Name column is scrolled sideways
+	lastClick  click
+	now        func() time.Time
 }
 
 // click is a left click on an entry, kept to recognize a double-click.
@@ -134,12 +138,24 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		folder.detailed += len(msg.details)
 		cmd = lookUpDetails(folder)
 	case tea.KeyPressMsg:
-		if msg.String() == "q" || msg.String() == "ctrl+c" {
+		switch msg.String() {
+		case "q", "ctrl+c":
 			return m, tea.Quit
+		case ".":
+			m.toggleHiddenEverywhere()
+		case ">":
+			m.hiddenTarget().toggleHidden(m.showHidden)
+		default:
+			cmd = m.press(msg.String())
 		}
-		cmd = m.press(msg.String())
 	case tea.MouseClickMsg:
-		if msg.Button == tea.MouseLeft {
+		onIndicator := m.height > headerLines && msg.Y == m.height-1 && msg.X < ansi.StringWidth(m.indicator())
+		switch {
+		case onIndicator && msg.Button == tea.MouseLeft:
+			m.toggleHiddenEverywhere()
+		case onIndicator && msg.Button == tea.MouseRight:
+			m.hiddenTarget().toggleHidden(m.showHidden)
+		case msg.Button == tea.MouseLeft:
 			cmd = m.click(msg.X, msg.Y)
 		}
 	case tea.MouseWheelMsg:
@@ -240,7 +256,11 @@ func (m *Model) click(x, y int) tea.Cmd {
 // scrolls to keep the cursor visible; when wheeled, the cursor moves to stay
 // in view instead.
 func (m *Model) refresh(wheeled bool) {
-	m.list = flatten(nil, m.tree)
+	old := m.list
+	m.list = flatten(nil, m.tree, m.tree.showsHidden(m.showHidden), m.showHidden)
+	if m.cursor != nil && m.cursorIndex() < 0 {
+		m.cursor = m.listedNear(old)
+	}
 	if m.cursor == nil {
 		m.cursor = m.list[0].node
 	}
@@ -262,6 +282,57 @@ func (m *Model) refresh(wheeled bool) {
 	}
 	_, nameWidth := m.layout()
 	m.nameScroll = max(0, min(m.nameScroll, widest-nameWidth))
+}
+
+// listedNear returns the entry to move the cursor to when its own entry is
+// no longer listed: its nearest listed ancestor, or else the listed entry
+// nearest its row in old, the rows before the update.
+func (m Model) listedNear(old []listRow) *node {
+	listed := make(map[*node]bool)
+	for _, r := range m.list {
+		listed[r.node] = r.node != nil
+	}
+	for n := m.cursor.parent; n != nil; n = n.parent {
+		if listed[n] {
+			return n
+		}
+	}
+	i := slices.IndexFunc(old, func(r listRow) bool { return r.node == m.cursor })
+	for d := 1; d < len(old); d++ {
+		for _, j := range []int{i + d, i - d} {
+			if j >= 0 && j < len(old) && listed[old[j].node] {
+				return old[j].node
+			}
+		}
+	}
+	return nil
+}
+
+// toggleHiddenEverywhere flips whether hidden entries are shown, and clears
+// every folder's own setting, so the whole tree follows it.
+func (m *Model) toggleHiddenEverywhere() {
+	m.showHidden = !m.showHidden
+	m.tree.clearHidden()
+}
+
+// hiddenTarget returns the folder the per-folder hidden toggle applies to:
+// the cursor's folder, or the folder containing the cursor's entry.
+func (m Model) hiddenTarget() *node {
+	switch {
+	case m.cursor == nil:
+		return m.tree
+	case m.cursor.entry.IsDir:
+		return m.cursor
+	}
+	return m.cursor.parent
+}
+
+// indicator returns the footer's clickable hidden-entries setting.
+func (m Model) indicator() string {
+	if m.showHidden {
+		return "hidden: on"
+	}
+	return "hidden: off"
 }
 
 // cursorIndex returns the cursor's row, or -1 if there is no cursor.
@@ -344,7 +415,7 @@ func (m Model) View() tea.View {
 	}
 	blanks := make([]string, len(columns))
 	lines := []string{
-		pathStyle.Render(displayName(m.tree.path)),
+		m.pathLine(),
 		tableRow(nameTitle+headingStyle.Render("Name"), nameWidth, columns, titles, false),
 		ruleRow(nameWidth, columns),
 	}
@@ -356,9 +427,9 @@ func (m Model) View() tea.View {
 		lines = append(lines, tableRow("", nameWidth, columns, blanks, false))
 	}
 
-	footer := keyHelp
+	footer := m.indicator() + indicatorKeys + keyHelp
 	if above, below := m.offset, len(m.list)-m.offset-rows; above > 0 || below > 0 {
-		footer = fmt.Sprintf("↑%d ↓%d  %s", above, max(0, below), keyHelp)
+		footer = fmt.Sprintf("%s%s↑%d ↓%d  %s", m.indicator(), indicatorKeys, above, max(0, below), keyHelp)
 	}
 	lines = append(lines, footerStyle.Render(footer))
 
@@ -367,6 +438,16 @@ func (m Model) View() tea.View {
 		MaxHeight(m.height).
 		Render(strings.Join(lines, "\n")))
 	return view
+}
+
+// pathLine renders the root path, followed by its symbol if it has its own
+// hidden-entries setting; a long path is cut to keep the symbol on screen.
+func (m Model) pathLine() string {
+	path, symbol := displayName(m.tree.path), m.tree.symbol(m.showHidden)
+	if symbol != "" {
+		path = ansi.Truncate(path, max(0, m.width-ansi.StringWidth(symbol)), ellipsis)
+	}
+	return pathStyle.Render(path) + symbol
 }
 
 // tableRow renders r's Name cell and, for an entry, its cells in columns.
