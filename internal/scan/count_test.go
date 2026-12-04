@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -295,5 +297,141 @@ func BenchmarkCount(b *testing.B) {
 		if c := countAll(root); c.sizes[root].Bytes != 10000 {
 			b.Fatalf("root = %d; want 10000", c.sizes[root].Bytes)
 		}
+	}
+}
+
+// fakeTree serves a tree of folders, given by their items' names relative to
+// root (a trailing "/" marks a folder, a leading "." a hidden entry), and
+// records the order count lists them in, which is the order it goes into
+// them.
+type fakeTree struct {
+	root    string
+	device  uint64
+	folders map[string][]string
+	listed  []string
+}
+
+func newFakeTree(t *testing.T, folders map[string][]string) *fakeTree {
+	root := t.TempDir()
+	return &fakeTree{root: root, device: rootDevice(root), folders: folders}
+}
+
+func (f *fakeTree) list(path string) ([]item, error) {
+	rel, err := filepath.Rel(f.root, path)
+	if err != nil {
+		return nil, err
+	}
+	f.listed = append(f.listed, filepath.ToSlash(rel))
+	var items []item
+	for _, name := range f.folders[filepath.ToSlash(rel)] {
+		dir := strings.HasSuffix(name, "/")
+		name = strings.TrimSuffix(name, "/")
+		it := item{name: name, dir: dir, device: f.device, hidden: strings.HasPrefix(name, ".")}
+		if !dir {
+			it.size = 1
+		}
+		items = append(items, it)
+	}
+	return items, nil
+}
+
+// hiddenTree has hidden and visible folders at every level, with hidden
+// ones listed first, as a name-sorted listing returns them, and a file in
+// each folder so every total is distinct.
+var hiddenTree = map[string][]string{
+	".":     {".b/", ".c/", "a/", "d/", "f"},
+	"a":     {".p/", "q/", "f"},
+	"a/.p":  {"f", "g"},
+	"a/q":   {"f"},
+	".b":    {".x/", "y/"},
+	".b/.x": {"f"},
+	".b/y":  {"f"},
+	".c":    {"f"},
+	"d":     {"f"},
+}
+
+func TestCountHiddenLast(t *testing.T) {
+	t.Parallel()
+	tree := newFakeTree(t, hiddenTree)
+	c := countWith(context.Background(), tree.root, nil, &Links{}, tree.list)
+	// Counting finishes a folder before taking the next item beside it, so
+	// this order also means each visible folder finished before any hidden
+	// sibling was entered.
+	want := []string{".", "a", "a/q", "a/.p", "d", ".b", ".b/y", ".b/.x", ".c"}
+	if !slices.Equal(tree.listed, want) {
+		t.Errorf("listed %v; want %v", tree.listed, want)
+	}
+	if got := bytesOf(c.sizes, tree.root, "a", "a/.p", ".b", "."); !slices.Equal(got, []int64{4, 2, 2, 9}) {
+		t.Errorf("sizes of a, a/.p, .b, root = %v; want [4 2 2 9]", got)
+	}
+}
+
+func TestCountHiddenLastOnResume(t *testing.T) {
+	t.Parallel()
+	tree := newFakeTree(t, hiddenTree)
+	ctx, cancel := context.WithCancel(context.Background())
+	links := &Links{}
+	first := countWith(ctx, tree.root, nil, links, func(path string) ([]item, error) {
+		if path == filepath.Join(tree.root, "d") {
+			cancel()
+		}
+		return tree.list(path)
+	})
+	if !first.stopped {
+		t.Fatal("count wasn't stopped")
+	}
+	tree.listed = nil
+	second := countWith(context.Background(), tree.root, first.sizes, links, tree.list)
+	want := []string{".", "d", ".b", ".b/y", ".b/.x", ".c"}
+	if !slices.Equal(tree.listed, want) {
+		t.Errorf("resumed run listed %v; want %v", tree.listed, want)
+	}
+	if got := second.sizes[tree.root]; got.Bytes != 9 || got.Partial {
+		t.Errorf("root after resuming = %+v; want 9 bytes, complete", got)
+	}
+}
+
+func TestCountHiddenOrderKeepsTotals(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	writeSized(t, root, map[string]int{
+		".cache/a/x": 100, ".cache/b": 20, ".locked/y": 1000, ".z": 3,
+		"Docs/.git/obj": 40, "Docs/readme": 5, "src/main": 7, "top": 1,
+	})
+	locked := filepath.Join(root, ".locked")
+	unreadable := runtime.GOOS != "windows" && os.Geteuid() != 0
+	if unreadable {
+		if err := os.Chmod(locked, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
+	}
+	c := countAll(root)
+	lockedBytes := int64(1000)
+	if unreadable {
+		lockedBytes = 0
+	}
+	want := map[string]Size{
+		".cache":    {Bytes: 120},
+		".cache/a":  {Bytes: 100},
+		".locked":   {Bytes: lockedBytes, Partial: unreadable},
+		"Docs":      {Bytes: 45},
+		"Docs/.git": {Bytes: 40},
+		"src":       {Bytes: 7},
+		".":         {Bytes: 120 + lockedBytes + 3 + 45 + 7 + 1, Partial: unreadable},
+	}
+	for rel, size := range want {
+		if got := c.sizes[filepath.Join(root, rel)]; got != size {
+			t.Errorf("%s = %+v; want %+v", rel, got, size)
+		}
+	}
+	// Every entry beneath the root is examined once: 13 without the locked
+	// folder's contents, which a readable one adds.
+	wantItems := 13
+	if !unreadable {
+		wantItems++
+	}
+	if c.last.Items != wantItems {
+		t.Errorf("items = %d; want %d", c.last.Items, wantItems)
 	}
 }
