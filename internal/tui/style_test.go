@@ -54,7 +54,7 @@ func assertBorders(t *testing.T, name string, m Model) {
 	if len(want) > 0 && (want[0] == 0 || want[len(want)-1] >= m.width-1) {
 		t.Errorf("%s: separators at %v form an outer frame at width %d", name, want, m.width)
 	}
-	if lines[0] != root || !strings.HasPrefix(lines[len(lines)-1], "↑") && lines[len(lines)-1] != keyHelp {
+	if footer := lines[len(lines)-1]; !strings.HasPrefix(m.tree.path, lines[0]) || !strings.HasPrefix(footer, "↑") && !strings.HasPrefix(keyHelp, footer) {
 		t.Errorf("%s: want only the path above the header and the footer below the rows, got\n%s", name, strings.Join(lines, "\n"))
 	}
 }
@@ -144,16 +144,16 @@ func TestFolderNameStyle(t *testing.T) {
 	m := detailed(t, width, 8, false,
 		[]scan.Entry{{Name: "src", IsDir: true}, {Name: strings.Repeat("d", 40), IsDir: true}, {Name: "latest", IsLink: true}, {Name: "main.go"}},
 		[]scan.Details{{Modified: modified}, {Modified: modified}, {Size: 1, Modified: modified}, {Size: 1, Modified: modified}})
+	// Move the cursor to the file, so it doesn't style the rows checked.
+	m, _ = send(m, key("end"))
 	lines := rawLines(m)
 	for i, want := range []string{"src/", strings.Repeat("d", 26) + "…/"} {
-		if prefix := "  " + folderStyle.Render(want); !strings.HasPrefix(lines[3+i], prefix) {
+		if prefix := collapsedMarker + folderStyle.Render(want); !strings.HasPrefix(lines[3+i], prefix) {
 			t.Errorf("folder row = %q; want it to start with %q", lines[3+i], prefix)
 		}
 	}
-	for _, line := range lines[5:7] {
-		if strings.Contains(line, "\x1b") {
-			t.Errorf("link or file row %q is styled; want plain", line)
-		}
+	if strings.Contains(lines[5], "\x1b") {
+		t.Errorf("link row %q is styled; want plain", lines[5])
 	}
 	if !folderStyle.GetBold() || !isBasic(folderStyle.GetForeground()) {
 		t.Error("folders are not bold in a basic terminal color")
@@ -192,9 +192,9 @@ func TestNoColorKeepsAttributes(t *testing.T) {
 			t.Errorf("output with NO_COLOR has color parameter %d: %q", p, b.String())
 		}
 	}
-	for _, attr := range []int{1, 2} {
+	for _, attr := range []int{1, 2, 7} {
 		if !slices.Contains(params, attr) {
-			t.Errorf("output with NO_COLOR lacks SGR %d (bold/faint): %q", attr, b.String())
+			t.Errorf("output with NO_COLOR lacks SGR %d (bold/faint/reverse): %q", attr, b.String())
 		}
 	}
 	if ansi.Strip(b.String()) != ansi.Strip(m.View().Content) {

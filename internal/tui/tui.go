@@ -1,5 +1,5 @@
-// Package tui is hedgecut's terminal user interface: a table of a folder's
-// immediate entries and their details, built on Bubble Tea.
+// Package tui is hedgecut's terminal user interface: a tree of a folder's
+// entries and their details, built on Bubble Tea.
 package tui
 
 import (
@@ -7,25 +7,37 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"gitlab.com/tokenshift/hedgecut/internal/scan"
 )
 
-const keyHelp = "↑/↓ pgup/pgdn home/end scroll · q quit"
+const keyHelp = "↑↓ move · ←→ open/close · shift+←→ scroll · q quit"
 
 // Styles use the terminal's basic colors, so they follow its theme. Bubble
-// Tea drops the colors, keeping bold and faint, when NO_COLOR is set or the
-// terminal has no color.
+// Tea drops the colors, keeping bold, faint, and reverse, when NO_COLOR is set
+// or the terminal has no color.
 var (
-	pathStyle    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Cyan)
-	headingStyle = lipgloss.NewStyle().Bold(true)
-	folderStyle  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Blue)
-	footerStyle  = lipgloss.NewStyle().Faint(true)
+	pathStyle         = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Cyan)
+	headingStyle      = lipgloss.NewStyle().Bold(true)
+	folderStyle       = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Blue)
+	footerStyle       = lipgloss.NewStyle().Faint(true)
+	cursorStyle       = lipgloss.NewStyle().Reverse(true)
+	cursorFolderStyle = folderStyle.Inherit(cursorStyle)
+)
+
+const (
+	scrolledNameMarker  = "‹ "
+	headerLines         = 3 // the path, the header, and the rule under it
+	wheelRows           = 3
+	nameScrollStep      = 4
+	doubleClickInterval = 400 * time.Millisecond
 )
 
 // detailsChunk is how many entries' details are looked up per message, so
@@ -34,24 +46,35 @@ const detailsChunk = 100
 
 // Model is the Bubble Tea model for the folder view.
 type Model struct {
-	root    string
-	dir     *os.File
-	entries []scan.Entry
-	// details holds the details of entries[:len(details)]; the rest are still
-	// being looked up.
-	details     []scan.Details
+	dir  *os.File
+	tree *node
+	// list is the tree's visible rows, rebuilt after every update.
+	list        []listRow
+	cursor      *node
 	showCreated bool
-	loaded      bool
 	err         error
 	width       int
 	height      int
-	offset      int // index of the first visible entry
+	offset      int // index of the first visible row
+	nameScroll  int // cells the Name column is scrolled sideways
+	lastClick   click
+	now         func() time.Time
+}
+
+// click is a left click on an entry, kept to recognize a double-click.
+type click struct {
+	node *node
+	at   time.Time
 }
 
 // New returns a model that lists dir, whose absolute path is root. The model
 // takes ownership of dir and closes it once the folder has been read.
 func New(root string, dir *os.File) Model {
-	return Model{root: root, dir: dir}
+	return Model{
+		dir:  dir,
+		tree: &node{path: root, depth: -1, entry: scan.Entry{IsDir: true}, expanded: true, state: loading},
+		now:  time.Now,
+	}
 }
 
 // Err returns the error from reading the folder, if any. The program quits
@@ -60,131 +83,281 @@ func (m Model) Err() error {
 	return m.err
 }
 
-type loadedMsg struct {
-	entries     []scan.Entry
-	showCreated bool
-	err         error
-}
-
-type detailsMsg struct {
-	details []scan.Details
-}
-
 // Init starts reading the folder in the background.
 func (m Model) Init() tea.Cmd {
-	dir := m.dir
+	dir, folder, gen := m.dir, m.tree, m.tree.gen
 	return func() tea.Msg {
 		entries, err := scan.List(dir)
 		showCreated := err == nil && scan.RecordsCreation(dir)
 		// The folder was only read, so a close error loses nothing.
 		_ = dir.Close()
-		return loadedMsg{entries, showCreated, err}
+		return loadedMsg{folder: folder, gen: gen, entries: entries, showCreated: showCreated, err: err}
 	}
 }
 
-// lookUpDetails returns a command that looks up the next chunk of entries'
-// details, or nil once every entry has them.
-func (m Model) lookUpDetails() tea.Cmd {
-	start := len(m.details)
-	if start == len(m.entries) {
-		return nil
-	}
-	root, chunk := m.root, m.entries[start:min(start+detailsChunk, len(m.entries))]
-	return func() tea.Msg {
-		details := make([]scan.Details, len(chunk))
-		for i, e := range chunk {
-			details[i] = scan.Lookup(root, e.Name)
-		}
-		return detailsMsg{details}
-	}
-}
-
-// Update handles terminal resizes, key presses, and the folder's contents
-// and details arriving.
+// Update handles terminal resizes, keys, the mouse, and folders' contents and
+// details arriving.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
+	// wheeled is set when the view scrolled by itself, so the cursor follows
+	// the view rather than the view following the cursor.
+	wheeled := false
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 	case loadedMsg:
-		m.loaded = true
-		m.entries, m.showCreated, m.err = msg.entries, msg.showCreated, msg.err
-		if m.err != nil {
+		folder := msg.folder
+		if folder.gen != msg.gen || folder.state != loading {
+			break
+		}
+		switch {
+		case msg.err != nil && folder == m.tree:
+			m.err = msg.err
+			return m, tea.Quit
+		case msg.err != nil:
+			folder.state, folder.err = failed, msg.err
+		default:
+			if folder == m.tree {
+				m.showCreated = msg.showCreated
+			}
+			folder.setEntries(msg.entries)
+			cmd = lookUpDetails(folder)
+		}
+	case detailsMsg:
+		folder := msg.folder
+		if folder.gen != msg.gen || folder.state != ready {
+			break
+		}
+		for i := range msg.details {
+			folder.children[folder.detailed+i].details = &msg.details[i]
+		}
+		folder.detailed += len(msg.details)
+		cmd = lookUpDetails(folder)
+	case tea.KeyPressMsg:
+		if msg.String() == "q" || msg.String() == "ctrl+c" {
 			return m, tea.Quit
 		}
-		cmd = m.lookUpDetails()
-	case detailsMsg:
-		m.details = append(m.details, msg.details...)
-		cmd = m.lookUpDetails()
-	case tea.KeyPressMsg:
-		switch msg.String() {
-		case "q", "ctrl+c":
-			return m, tea.Quit
-		case "up":
-			m.offset--
-		case "down":
-			m.offset++
-		case "pgup":
-			m.offset -= m.rows()
-		case "pgdown":
-			m.offset += m.rows()
-		case "home":
-			m.offset = 0
-		case "end":
-			m.offset = len(m.entries)
+		cmd = m.press(msg.String())
+	case tea.MouseClickMsg:
+		if msg.Button == tea.MouseLeft {
+			cmd = m.click(msg.X, msg.Y)
+		}
+	case tea.MouseWheelMsg:
+		shift := msg.Mod.Contains(tea.ModShift)
+		switch {
+		case msg.Button == tea.MouseWheelLeft || msg.Button == tea.MouseWheelUp && shift:
+			m.nameScroll -= nameScrollStep
+		case msg.Button == tea.MouseWheelRight || msg.Button == tea.MouseWheelDown && shift:
+			m.nameScroll += nameScrollStep
+		case msg.Button == tea.MouseWheelUp:
+			m.offset -= wheelRows
+			wheeled = true
+		case msg.Button == tea.MouseWheelDown:
+			m.offset += wheelRows
+			wheeled = true
 		}
 	}
-	m.offset = max(0, min(m.offset, len(m.entries)-m.rows()))
+	m.refresh(wheeled)
 	return m, cmd
 }
 
-// rows returns how many entries fit between the header, the rule under it,
+// press handles a key other than quit.
+func (m *Model) press(key string) tea.Cmd {
+	i := m.cursorIndex()
+	if i < 0 {
+		return nil
+	}
+	n := m.cursor
+	switch key {
+	case "up":
+		m.moveTo(m.entryFrom(i-1, -1))
+	case "down":
+		m.moveTo(m.entryFrom(i+1, 1))
+	case "pgup":
+		m.moveTo(m.nearestEntry(i - m.rows()))
+	case "pgdown":
+		m.moveTo(m.nearestEntry(i + m.rows()))
+	case "home":
+		m.moveTo(m.entryFrom(0, 1))
+	case "end":
+		m.moveTo(m.entryFrom(len(m.list)-1, -1))
+	case "right":
+		if n.entry.IsDir && !n.expanded {
+			return expand(n)
+		}
+		if n.expanded && len(n.children) > 0 {
+			m.cursor = n.children[0]
+		}
+	case "left":
+		switch {
+		case n.expanded:
+			collapse(n)
+		case n.parent != m.tree:
+			m.cursor = n.parent
+		}
+	case "enter":
+		return toggle(n)
+	case "shift+right":
+		m.nameScroll += nameScrollStep
+	case "shift+left":
+		m.nameScroll -= nameScrollStep
+	}
+	return nil
+}
+
+// click handles a left click at cell x, y: on an entry it moves the cursor
+// there, and on a folder's marker, or as the second click of a double-click,
+// it also expands or collapses the folder.
+func (m *Model) click(x, y int) tea.Cmd {
+	i := m.offset + y - headerLines
+	if y < headerLines || y-headerLines >= m.rows() || i >= len(m.list) || m.list[i].node == nil {
+		return nil
+	}
+	columns, border := m.layout()
+	for _, c := range columns {
+		if x == border+1 {
+			return nil
+		}
+		border += ansi.StringWidth(gap) + c.width
+	}
+	n := m.list[i].node
+	m.cursor = n
+	if n.entry.IsDir && x == len(indent)*n.depth-m.nameScroll {
+		m.lastClick = click{}
+		return toggle(n)
+	}
+	now := m.now()
+	if m.lastClick.node == n && now.Sub(m.lastClick.at) <= doubleClickInterval {
+		m.lastClick = click{}
+		return toggle(n)
+	}
+	m.lastClick = click{node: n, at: now}
+	return nil
+}
+
+// refresh rebuilds the visible rows after an update and brings the cursor,
+// scroll offset, and Name scroll back within bounds. Normally the view
+// scrolls to keep the cursor visible; when wheeled, the cursor moves to stay
+// in view instead.
+func (m *Model) refresh(wheeled bool) {
+	m.list = flatten(nil, m.tree)
+	if m.cursor == nil {
+		m.cursor = m.list[0].node
+	}
+	rows := m.rows()
+	m.offset = max(0, min(m.offset, len(m.list)-rows))
+	if i := m.cursorIndex(); i >= 0 && rows > 0 {
+		switch {
+		case !wheeled:
+			m.offset = max(min(m.offset, i), i-rows+1)
+		case i < m.offset:
+			m.moveTo(m.entryFrom(m.offset, 1))
+		case i >= m.offset+rows:
+			m.moveTo(m.entryFrom(m.offset+rows-1, -1))
+		}
+	}
+	widest := 0
+	for _, r := range m.list {
+		widest = max(widest, r.width())
+	}
+	_, nameWidth := m.layout()
+	m.nameScroll = max(0, min(m.nameScroll, widest-nameWidth))
+}
+
+// cursorIndex returns the cursor's row, or -1 if there is no cursor.
+func (m Model) cursorIndex() int {
+	if m.cursor == nil {
+		return -1
+	}
+	for i, r := range m.list {
+		if r.node == m.cursor {
+			return i
+		}
+	}
+	return -1
+}
+
+// entryFrom returns the first entry row from row i on, going in direction
+// step (1 or -1), or -1 if there is none.
+func (m Model) entryFrom(i, step int) int {
+	for ; i >= 0 && i < len(m.list); i += step {
+		if m.list[i].node != nil {
+			return i
+		}
+	}
+	return -1
+}
+
+// nearestEntry returns the entry row nearest row i, clamped to the list.
+func (m Model) nearestEntry(i int) int {
+	i = max(0, min(i, len(m.list)-1))
+	for d := 0; d < len(m.list); d++ {
+		for _, j := range []int{i + d, i - d} {
+			if j >= 0 && j < len(m.list) && m.list[j].node != nil {
+				return j
+			}
+		}
+	}
+	return -1
+}
+
+// moveTo puts the cursor on row i, if it is a row.
+func (m *Model) moveTo(i int) {
+	if i >= 0 {
+		m.cursor = m.list[i].node
+	}
+}
+
+// rows returns how many rows fit between the header, the rule under it,
 // and the footer.
 func (m Model) rows() int {
-	return max(0, m.height-4)
+	return max(0, m.height-headerLines-1)
+}
+
+// layout returns the detail columns that fit and the Name column's width,
+// including the indentation and markers.
+func (m Model) layout() ([]column, int) {
+	columns, nameWidth := layout(m.width, m.showCreated)
+	return columns, len(indent) + nameWidth
 }
 
 // View renders the root path, a header and a rule under it, a screenful of
-// entries with the columns that fit, and a footer with the scroll position
-// and keys, cut to the terminal's size. Separators run down from the header
-// through every row, including messages and blank rows.
+// rows with the columns that fit, and a footer with the scroll position and
+// keys, cut to the terminal's size. Separators run down from the header
+// through every row, including placeholders and blank rows.
 func (m Model) View() tea.View {
 	var view tea.View
 	view.AltScreen = true
+	view.MouseMode = tea.MouseModeCellMotion
 	if m.width == 0 || m.height == 0 {
 		return view
 	}
 
-	columns, nameWidth := layout(m.width, m.showCreated)
+	columns, nameWidth := m.layout()
 	titles := make([]string, len(columns))
 	for i, c := range columns {
 		titles[i] = headingStyle.Render(c.title)
 	}
+	nameTitle := noMarker
+	if m.nameScroll > 0 {
+		nameTitle = scrolledNameMarker
+	}
 	blanks := make([]string, len(columns))
 	lines := []string{
-		pathStyle.Render(displayName(m.root)),
-		tableRow(headingStyle.Render("Name"), nameWidth, columns, titles),
+		pathStyle.Render(displayName(m.tree.path)),
+		tableRow(nameTitle+headingStyle.Render("Name"), nameWidth, columns, titles, false),
 		ruleRow(nameWidth, columns),
 	}
 	rows := m.rows()
-	var list []string
-	switch {
-	case !m.loaded:
-		list = []string{tableRow("Loading…", nameWidth, columns, blanks)}
-	case len(m.entries) == 0:
-		list = []string{tableRow("(nothing to show)", nameWidth, columns, blanks)}
-	default:
-		for i := m.offset; i < min(m.offset+rows, len(m.entries)); i++ {
-			list = append(list, m.entryRow(i, nameWidth, columns))
-		}
+	for i := m.offset; i < min(m.offset+rows, len(m.list)); i++ {
+		lines = append(lines, m.tableRow(m.list[i], nameWidth, columns))
 	}
-	for len(list) < rows {
-		list = append(list, tableRow("", nameWidth, columns, blanks))
+	for len(lines) < headerLines+rows {
+		lines = append(lines, tableRow("", nameWidth, columns, blanks, false))
 	}
-	lines = append(lines, list...)
 
 	footer := keyHelp
-	if above, below := m.offset, len(m.entries)-m.offset-rows; above > 0 || below > 0 {
+	if above, below := m.offset, len(m.list)-m.offset-rows; above > 0 || below > 0 {
 		footer = fmt.Sprintf("↑%d ↓%d  %s", above, max(0, below), keyHelp)
 	}
 	lines = append(lines, footerStyle.Render(footer))
@@ -196,18 +369,16 @@ func (m Model) View() tea.View {
 	return view
 }
 
-// entryRow renders entry i's name and its cells in columns.
-func (m Model) entryRow(i, nameWidth int, columns []column) string {
-	e := m.entries[i]
-	var d *scan.Details
-	if i < len(m.details) {
-		d = &m.details[i]
-	}
+// tableRow renders r's Name cell and, for an entry, its cells in columns.
+func (m Model) tableRow(r listRow, nameWidth int, columns []column) string {
 	cells := make([]string, len(columns))
-	for j, c := range columns {
-		cells[j] = c.value(e, d)
+	if r.node != nil {
+		for j, c := range columns {
+			cells[j] = c.value(r.node.entry, r.node.details)
+		}
 	}
-	return tableRow(nameCell(e, nameWidth), nameWidth, columns, cells)
+	selected := r.node != nil && r.node == m.cursor
+	return tableRow(nameCell(r, m.nameScroll, nameWidth, selected), nameWidth, columns, cells, selected)
 }
 
 // displayName returns name as is if it is valid UTF-8 and printable, and

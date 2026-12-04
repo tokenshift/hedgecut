@@ -99,41 +99,62 @@ func layout(width int, showCreated bool) ([]column, int) {
 	return nil, width - ansi.StringWidth(indent)
 }
 
-// tableRow joins name and the cells into one line, fitting each to its
-// column. Name is padded only when columns follow it.
-func tableRow(name string, nameWidth int, columns []column, cells []string) string {
+// tableRow joins the Name cell name and the cells into one line, fitting
+// each to its column. A selected row is drawn in reverse video throughout.
+func tableRow(name string, nameWidth int, columns []column, cells []string, selected bool) string {
 	var b strings.Builder
-	b.WriteString(indent)
 	b.WriteString(name)
-	if len(columns) > 0 {
-		b.WriteString(strings.Repeat(" ", max(0, nameWidth-ansi.StringWidth(name))))
-	}
+	b.WriteString(paint(strings.Repeat(" ", max(0, nameWidth-ansi.StringWidth(name))), selected))
 	for i, c := range columns {
-		b.WriteString(gap)
-		b.WriteString(fit(cells[i], c.width, c.alignRight))
+		b.WriteString(paint(gap+fit(cells[i], c.width, c.alignRight), selected))
 	}
 	return b.String()
+}
+
+// paint returns s in the cursor style if selected.
+func paint(s string, selected bool) string {
+	if !selected || s == "" {
+		return s
+	}
+	return cursorStyle.Render(s)
 }
 
 // ruleRow returns the line under the header: as wide as a row, with a
 // cross where each column separator meets it.
 func ruleRow(nameWidth int, columns []column) string {
 	var b strings.Builder
-	b.WriteString(strings.Repeat(rule, ansi.StringWidth(indent)+nameWidth))
+	b.WriteString(strings.Repeat(rule, nameWidth))
 	for _, c := range columns {
 		b.WriteString(rule + cross + strings.Repeat(rule, c.width+1))
 	}
 	return b.String()
 }
 
-// nameCell returns e's display name cut to width with a trailing "…",
-// keeping a folder's "/" marker. Folders are styled with folderStyle.
-func nameCell(e scan.Entry, width int) string {
-	name := displayName(e.Name)
-	if e.IsDir {
-		return folderStyle.Render(ansi.Truncate(name, max(0, width-1), ellipsis) + "/")
+// nameCell returns r's Name cell: its indentation, a folder's marker, and its
+// name, scrolled scroll cells to the left and cut to width with a trailing
+// "…", keeping a folder's "/". Folder names are styled with folderStyle.
+func nameCell(r listRow, scroll, width int, selected bool) string {
+	prefix, isDir := r.prefix(), r.node != nil && r.node.entry.IsDir
+	tail := ""
+	if isDir {
+		tail = "/"
 	}
-	return ansi.Truncate(name, max(0, width), ellipsis)
+	full := prefix + r.text()
+	visible := ansi.Truncate(ansi.Cut(full, scroll, ansi.StringWidth(full)), max(0, width-len(tail)), ellipsis)
+	visiblePrefix := ansi.TruncateLeft(prefix, scroll, "")
+	if !strings.HasPrefix(visible, visiblePrefix) {
+		visiblePrefix = visible
+	}
+	name := visible[len(visiblePrefix):] + tail
+	switch {
+	case isDir && selected:
+		name = cursorFolderStyle.Render(name)
+	case isDir:
+		name = folderStyle.Render(name)
+	default:
+		name = paint(name, selected)
+	}
+	return paint(visiblePrefix, selected) + name
 }
 
 func fit(s string, width int, alignRight bool) string {

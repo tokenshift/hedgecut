@@ -1,6 +1,8 @@
 package scan
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -109,6 +111,9 @@ func TestListDoesNotModifyFolder(t *testing.T) {
 		}
 	}
 	listPath(t, root)
+	if _, err := ListAt(root); err != nil {
+		t.Fatal(err)
+	}
 	for _, p := range []string{root, filepath.Join(root, "dir"), filepath.Join(root, "file")} {
 		info, err := os.Stat(p)
 		if err != nil {
@@ -120,5 +125,20 @@ func TestListDoesNotModifyFolder(t *testing.T) {
 	}
 	if got := listPath(t, root); len(got) != 2 {
 		t.Errorf("List = %v after listing; want the same 2 entries", got)
+	}
+}
+
+func TestListAtListsTheFolderAtPath(t *testing.T) {
+	t.Parallel()
+	root := makeFixture(t, []string{"dir"}, []string{"file", ".hidden"})
+	got, err := ListAt(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := listPath(t, root); !slices.Equal(got, want) {
+		t.Errorf("ListAt = %v; want %v as from List", got, want)
+	}
+	if _, err := ListAt(filepath.Join(root, "missing")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("ListAt(missing) error = %v; want not exist", err)
 	}
 }
