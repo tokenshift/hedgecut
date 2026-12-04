@@ -43,6 +43,17 @@ func List(dir *os.File) ([]Entry, error) {
 	return entries, nil
 }
 
+// ListAt lists the folder at path as List does.
+func ListAt(path string) ([]Entry, error) {
+	dir, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	// The folder is only read, so a close error loses nothing.
+	defer func() { _ = dir.Close() }()
+	return List(dir)
+}
+
 func compare(a, b Entry) int {
 	if a.IsDir != b.IsDir {
 		if a.IsDir {

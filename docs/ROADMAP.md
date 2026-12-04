@@ -4,13 +4,13 @@ Planned work that isn't specced yet. This is a list of intentions, not commitmen
 
 ## Next
 
-- **Tree navigation.** Expand and collapse folders in place, so the listing becomes a tree rather than one folder at a time.
 - **Movable columns.** Click and drag on column boundaries to expand or shrink them, or completely hide certain columns.
 - **Folder sizes.** A total-size column for folders (the sum of everything beneath them), alongside the existing file size.
 - **Sorting.** Pick which column to sort by; name is the default.
 
 ## Later
 
+- **Root navigation.** Pick a folder to move the whole displayed tree to that as the root folder, or go up a folder from where you started.
 - **Comparison view.** Running `hedgecut` with more than one folder opens a pane per folder, each showing the same tree view as above. Entries with matching names line up side by side, with a blank row where an entry exists in one tree but not another. Expanding or collapsing a folder applies across all panes so rows stay lined up. At startup this matches by name only, with no file-by-file comparison.
 - **Comparison modes.** Choose how files are compared across panes:
   - Names only (the default)
@@ -24,4 +24,4 @@ Planned work that isn't specced yet. This is a list of intentions, not commitmen
 
 ## Maybe
 
-_Nothing yet._
+*Nothing yet.*

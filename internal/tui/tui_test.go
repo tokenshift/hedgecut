@@ -47,10 +47,27 @@ func pending(name string) string {
 	return row(name, loadingCell, loadingCell)
 }
 
-// pendingFolder returns the row for a folder named name whose details haven't
-// arrived.
+// pendingFolder returns the row for a collapsed folder named name whose
+// details haven't arrived.
 func pendingFolder(name string) string {
-	return row(name+"/", "", loadingCell)
+	return collapsedRow(row(name+"/", "", loadingCell))
+}
+
+// collapsedRow returns line, a row at depth 0, with a collapsed folder's
+// marker.
+func collapsedRow(line string) string {
+	return strings.TrimSpace(collapsedMarker) + line[1:]
+}
+
+// listed returns the message for m's root folder having been listed.
+func listed(m Model, showCreated bool, entries ...scan.Entry) loadedMsg {
+	return loadedMsg{folder: m.tree, gen: m.tree.gen, entries: entries, showCreated: showCreated}
+}
+
+// looked returns the message for the details of m's root folder's first
+// entries having been looked up.
+func looked(m Model, details ...scan.Details) detailsMsg {
+	return detailsMsg{folder: m.tree, gen: m.tree.gen, details: details}
 }
 
 // send feeds msgs to m in order and returns the resulting model and the
@@ -67,7 +84,8 @@ func send(m Model, msgs ...tea.Msg) (Model, tea.Cmd) {
 
 func loaded(t *testing.T, width, height int, entries ...scan.Entry) Model {
 	t.Helper()
-	m, _ := send(New(root, nil), tea.WindowSizeMsg{Width: width, Height: height}, loadedMsg{entries: entries})
+	m := New(root, nil)
+	m, _ = send(m, tea.WindowSizeMsg{Width: width, Height: height}, listed(m, false, entries...))
 	return m
 }
 
@@ -93,6 +111,16 @@ func key(s string) tea.KeyPressMsg {
 		return tea.KeyPressMsg{Code: tea.KeyHome}
 	case "end":
 		return tea.KeyPressMsg{Code: tea.KeyEnd}
+	case "right":
+		return tea.KeyPressMsg{Code: tea.KeyRight}
+	case "left":
+		return tea.KeyPressMsg{Code: tea.KeyLeft}
+	case "shift+right":
+		return tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModShift}
+	case "shift+left":
+		return tea.KeyPressMsg{Code: tea.KeyLeft, Mod: tea.ModShift}
+	case "enter":
+		return tea.KeyPressMsg{Code: tea.KeyEnter}
 	case "ctrl+c":
 		return tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
 	}
@@ -181,7 +209,8 @@ func TestOtherKeysDoNotQuit(t *testing.T) {
 func TestReadErrorQuitsAndIsReported(t *testing.T) {
 	t.Parallel()
 	readErr := fmt.Errorf("permission denied")
-	m, cmd := send(New(root, nil), loadedMsg{err: readErr})
+	m := New(root, nil)
+	m, cmd := send(m, loadedMsg{folder: m.tree, gen: m.tree.gen, err: readErr})
 	if !isQuit(cmd) {
 		t.Error("read error did not quit")
 	}
@@ -205,23 +234,24 @@ func TestViewShowsScreenfulWithPosition(t *testing.T) {
 	)
 }
 
-func TestScrollKeys(t *testing.T) {
+func TestCursorKeys(t *testing.T) {
 	t.Parallel()
-	// 50 entries at height 10: 8 rows, so the last screenful starts at 42.
+	// 50 entries at height 12: 8 rows, so the last screenful starts at 42.
 	tests := []struct {
-		keys []string
-		want int
+		keys           []string
+		cursor, offset int
 	}{
-		{[]string{"down"}, 1},
-		{[]string{"down", "down", "up"}, 1},
-		{[]string{"pgdown"}, 8},
-		{[]string{"pgdown", "pgdown", "pgup"}, 8},
-		{[]string{"end"}, 42},
-		{[]string{"end", "home"}, 0},
-		{[]string{"up"}, 0},
-		{[]string{"pgup"}, 0},
-		{[]string{"end", "down"}, 42},
-		{[]string{"end", "pgdown"}, 42},
+		{nil, 0, 0},
+		{[]string{"down"}, 1, 0},
+		{[]string{"down", "down", "up"}, 1, 0},
+		{[]string{"pgdown"}, 8, 1},
+		{[]string{"pgdown", "pgdown", "pgup"}, 8, 8},
+		{[]string{"end"}, 49, 42},
+		{[]string{"end", "home"}, 0, 0},
+		{[]string{"up"}, 0, 0},
+		{[]string{"pgup"}, 0, 0},
+		{[]string{"end", "down"}, 49, 42},
+		{[]string{"end", "pgdown"}, 49, 42},
 	}
 	for _, tt := range tests {
 		t.Run(strings.Join(tt.keys, ","), func(t *testing.T) {
@@ -230,8 +260,8 @@ func TestScrollKeys(t *testing.T) {
 			for _, k := range tt.keys {
 				m, _ = send(m, key(k))
 			}
-			if m.offset != tt.want {
-				t.Errorf("offset = %d; want %d", m.offset, tt.want)
+			if got := m.cursorIndex(); got != tt.cursor || m.offset != tt.offset {
+				t.Errorf("cursor, offset = %d, %d; want %d, %d", got, m.offset, tt.cursor, tt.offset)
 			}
 		})
 	}

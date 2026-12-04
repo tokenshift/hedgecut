@@ -21,10 +21,8 @@ var (
 // as if the folder recorded creation times when showCreated is true.
 func detailed(t *testing.T, width, height int, showCreated bool, entries []scan.Entry, details []scan.Details) Model {
 	t.Helper()
-	m, _ := send(New(root, nil),
-		tea.WindowSizeMsg{Width: width, Height: height},
-		loadedMsg{entries: entries, showCreated: showCreated},
-		detailsMsg{details: details})
+	m := New(root, nil)
+	m, _ = send(m, tea.WindowSizeMsg{Width: width, Height: height}, listed(m, showCreated, entries...), looked(m, details...))
 	return m
 }
 
@@ -44,7 +42,7 @@ func TestViewShowsAllColumnsInOrderWhenWide(t *testing.T) {
 		root,
 		fmt.Sprintf("  %-36s │ %-10s │ %8s │ %-16s │ %s", "Name", "Type", "Size", "Created", "Modified"),
 		ruleLine(36, 10, 8, 16, 16),
-		row("src/", "Folder", "", "2026-10-30 12:00"),
+		collapsedRow(row("src/", "Folder", "", "2026-10-30 12:00")),
 		row("photo.JPG", "Image", "1.2 MiB", "2026-10-30 12:00"),
 		row("notes.xyz", "XYZ", "512 B", "—"),
 		keyHelp,
@@ -156,7 +154,8 @@ func TestFormatTime(t *testing.T) {
 
 func TestDetailsArriveInChunksAfterNames(t *testing.T) {
 	t.Parallel()
-	m, cmd := send(New(root, nil), tea.WindowSizeMsg{Width: width, Height: 6}, loadedMsg{entries: numbered(150)})
+	m := New(root, nil)
+	m, cmd := send(m, tea.WindowSizeMsg{Width: width, Height: 6}, listed(m, false, numbered(150)...))
 	if cmd == nil {
 		t.Fatal("loadedMsg started no details lookup")
 	}
@@ -165,27 +164,29 @@ func TestDetailsArriveInChunksAfterNames(t *testing.T) {
 		t.Error("q while details load did not quit")
 	}
 
-	m, cmd = send(m, detailsMsg{details: make([]scan.Details, detailsChunk)})
+	m, cmd = send(m, looked(m, make([]scan.Details, detailsChunk)...))
 	if cmd == nil {
 		t.Fatal("first chunk started no further lookup")
 	}
-	if len(m.details) != detailsChunk {
-		t.Errorf("len(details) = %d; want %d", len(m.details), detailsChunk)
+	if m.tree.detailed != detailsChunk {
+		t.Errorf("detailed = %d; want %d", m.tree.detailed, detailsChunk)
 	}
 	m, _ = send(m, key("end"))
 	if got := viewLines(m)[4]; !strings.Contains(got, loadingCell) {
 		t.Errorf("last row = %q; want placeholders before its chunk arrives", got)
 	}
 
-	if _, cmd = send(m, detailsMsg{details: make([]scan.Details, 50)}); cmd != nil {
+	if _, cmd = send(m, looked(m, make([]scan.Details, 50)...)); cmd != nil {
 		t.Error("last chunk started another lookup; want none")
 	}
 }
 
 func TestLookUpDetailsLooksUpTheNextChunk(t *testing.T) {
 	t.Parallel()
-	m := Model{root: t.TempDir(), entries: numbered(150), details: make([]scan.Details, detailsChunk)}
-	msg, ok := m.lookUpDetails()().(detailsMsg)
+	folder := &node{path: t.TempDir()}
+	folder.setEntries(numbered(150))
+	folder.detailed = detailsChunk
+	msg, ok := lookUpDetails(folder)().(detailsMsg)
 	if !ok || len(msg.details) != 50 {
 		t.Fatalf("lookUpDetails() = %#v; want details for the last 50 entries", msg)
 	}
@@ -196,10 +197,11 @@ func TestLookUpDetailsLooksUpTheNextChunk(t *testing.T) {
 
 func TestUnreadableDetailsShowQuestionMark(t *testing.T) {
 	t.Parallel()
-	m, cmd := send(New(root, nil),
+	m := New(root, nil)
+	m, cmd := send(m,
 		tea.WindowSizeMsg{Width: 100, Height: 6},
-		loadedMsg{entries: []scan.Entry{{Name: "gone.txt"}, {Name: "ok.txt"}}, showCreated: true},
-		detailsMsg{details: []scan.Details{{Err: errors.New("no such file")}, {Size: 3, Modified: modified, Created: created}}})
+		listed(m, true, scan.Entry{Name: "gone.txt"}, scan.Entry{Name: "ok.txt"}),
+		looked(m, scan.Details{Err: errors.New("no such file")}, scan.Details{Size: 3, Modified: modified, Created: created}))
 	if isQuit(cmd) || m.Err() != nil {
 		t.Error("an unreadable entry quit the program")
 	}
@@ -255,7 +257,7 @@ func TestLongNamesAreTruncatedKeepingAlignment(t *testing.T) {
 		root,
 		header,
 		underHeader,
-		fmt.Sprintf("  %s…/ │ %8s │ %s", strings.Repeat("d", 26), "", "2026-12-01 17:40"),
+		fmt.Sprintf("▸ %s…/ │ %8s │ %s", strings.Repeat("d", 26), "", "2026-12-01 17:40"),
 		fmt.Sprintf("  %s… │ %8s │ %s", strings.Repeat("f", 27), "1 B", "2026-12-01 17:40"),
 		// 13 double-width characters and "…" fill 27 of Name's 28 cells.
 		fmt.Sprintf("  %s…  │ %8s │ %s", strings.Repeat("日", 13), "1 B", "2026-12-01 17:40"),
