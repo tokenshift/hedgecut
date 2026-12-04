@@ -40,7 +40,7 @@ func List(dir *os.File) ([]Entry, error) {
 			Hidden: isHidden(e),
 		})
 	}
-	slices.SortFunc(entries, compare)
+	slices.SortFunc(entries, Compare)
 	return entries, nil
 }
 
@@ -55,7 +55,9 @@ func ListAt(path string) ([]Entry, error) {
 	return List(dir)
 }
 
-func compare(a, b Entry) int {
+// Compare orders entries as List returns them: folders first, then by name
+// ignoring case, then by exact name, so distinct names never tie.
+func Compare(a, b Entry) int {
 	if a.IsDir != b.IsDir {
 		if a.IsDir {
 			return -1

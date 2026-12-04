@@ -34,11 +34,21 @@ type column struct {
 	alignRight bool
 	// value returns the cell for n in m.
 	value func(n *node, m Model) string
+	// sortValue returns what n sorts by in this column, and false while that
+	// isn't known.
+	sortValue func(n *node, m Model) (sortValue, bool)
 }
 
 var (
+	// nameColumn is used for its title and sorting; the Name column's layout
+	// and cells are drawn separately.
+	nameColumn = column{title: "Name", sortValue: func(n *node, _ Model) (sortValue, bool) {
+		return sortValue{text: strings.ToLower(n.entry.Name)}, true
+	}}
 	typeColumn = column{title: "Type", width: 10, value: func(n *node, _ Model) string {
 		return typeLabel(n.entry)
+	}, sortValue: func(n *node, _ Model) (sortValue, bool) {
+		return sortValue{text: strings.ToLower(typeLabel(n.entry))}, true
 	}}
 	sizeColumn = column{title: "Size", width: 10, alignRight: true, value: func(n *node, m Model) string {
 		if n.entry.IsDir {
@@ -49,6 +59,14 @@ var (
 			return cell
 		}
 		return formatSize(d.Size)
+	}, sortValue: func(n *node, m Model) (sortValue, bool) {
+		if n.entry.IsDir {
+			return m.sizeSortValue(n.path)
+		}
+		if !hasDetails(n.details) {
+			return sortValue{}, false
+		}
+		return sortValue{number: n.details.Size}, true
 	}}
 	createdColumn = column{title: "Created", width: 16, value: func(n *node, m Model) string {
 		d := n.details
@@ -59,6 +77,11 @@ var (
 			return unreportedCell
 		}
 		return formatTime(d.Created)
+	}, sortValue: func(n *node, _ Model) (sortValue, bool) {
+		if !hasDetails(n.details) || n.details.Created.IsZero() {
+			return sortValue{}, false
+		}
+		return sortValue{number: n.details.Created.UnixNano()}, true
 	}}
 	modifiedColumn = column{title: "Modified", width: 16, value: func(n *node, m Model) string {
 		d := n.details
@@ -66,6 +89,11 @@ var (
 			return cell
 		}
 		return formatTime(d.Modified)
+	}, sortValue: func(n *node, _ Model) (sortValue, bool) {
+		if !hasDetails(n.details) {
+			return sortValue{}, false
+		}
+		return sortValue{number: n.details.Modified.UnixNano()}, true
 	}}
 )
 
