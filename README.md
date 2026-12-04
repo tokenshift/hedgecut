@@ -4,7 +4,7 @@ Hedgecut (`hedgecut`) is a terminal-base UI for filesystem cleanup, combining tr
 
 ## Usage
 
-Hedgecut is in early development: it can browse a folder tree with each entry's details, but folder sizes and comparison aren't implemented yet; see the [roadmap](docs/ROADMAP.md) for what's planned.
+Hedgecut is in early development: it can browse a folder tree with each entry's details and each folder's total size, but comparison isn't implemented yet; see the [roadmap](docs/ROADMAP.md) for what's planned.
 
 ```sh
 hedgecut             # list the current folder
@@ -18,5 +18,7 @@ Running `hedgecut` with no arguments lists the immediate contents of the current
 Move the cursor with the arrow keys, Page Up/Page Down, and Home/End, or click an entry. Folders are marked `▸` when collapsed and `▾` when expanded: press Right or Enter to expand one in place and show what's inside, and Left or Enter to collapse it; Left on any other entry moves to its folder. With the mouse, click a folder's marker or double-click its row. The mouse wheel scrolls the listing. When names are too long for the Name column, scroll it sideways with Shift+Left/Right, the horizontal wheel, or Shift+wheel.
 
 Hidden entries are those whose names start with `.`, plus, on Windows, those with the hidden attribute. Press `.` to show or hide them everywhere, or `>` to show or hide them in the selected folder and everything beneath it (for a file, the folder containing it). The footer's `hidden: off`/`hidden: on` indicator shows the setting everywhere: left-click it to do what `.` does, right-click it to do what `>` does. When shown, hidden entries' names are dimmed. A folder whose own setting differs from the setting everywhere is marked `•` after its name when its hidden entries are shown, or `◦` when they're hidden; pressing `.` clears every folder's own setting.
+
+Each folder's Size is the total of everything beneath it, counted in the background as soon as the folder is listed, and the total for the whole folder follows its path on the first line. Totals include hidden entries whether or not they're shown; links count as themselves and aren't followed; a file with several hard links counts once; and folders on another filesystem (another drive, a network share, or a system filesystem such as `/proc`) aren't counted into, and show `—`. While counting, a folder shows its total so far followed by `…`, and the footer shows how many items have been counted. A total marked `≥` is a lower bound: some of the folder's contents couldn't be read, or counting was stopped before it finished. Press Esc, or click the footer's counting text, to stop counting, and again to resume where it left off.
 
 While Hedgecut is running it receives mouse clicks, so to select text with your terminal's own selection, hold Shift while dragging; some terminals use another key, such as Option in iTerm2.

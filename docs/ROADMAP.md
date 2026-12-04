@@ -5,7 +5,6 @@ Planned work that isn't specced yet. This is a list of intentions, not commitmen
 ## Next
 
 - **Movable columns.** Click and drag on column boundaries to expand or shrink them, or completely hide certain columns.
-- **Folder sizes.** A total-size column for folders (the sum of everything beneath them), alongside the existing file size.
 - **Sorting.** Pick which column to sort by; name is the default.
 
 ## Later
@@ -22,6 +21,7 @@ Planned work that isn't specced yet. This is a list of intentions, not commitmen
 - **Progress indicators.** Show per-file/folder progress while a comparison runs, and use the same indicator while the tree is being crawled.
 - **Cancellable comparisons.** Changing the comparison mode while one is running cleanly stops it and starts the new one, without waiting for the first to finish.
 - **File/folder deletion**. Delete selected files and folders, either completely or through system-defined recycle bin. Potentially with comparison-based options (e.g. "delete older").
+- **Refresh.** Refresh the tree and folder sizes, for a particular folder or everything.
 
 ## Maybe
 

@@ -271,9 +271,9 @@ func TestOwnSettingSymbolKeptWhenTruncated(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := press(open(t, path, width, 10), ">")
-	assertNames(t, m, "▸ "+strings.Repeat("n", 24)+"…/ •")
+	assertNames(t, m, "▸ "+strings.Repeat("n", 22)+"…/ •")
 	m = press(m, ".")
-	assertNames(t, m, "▸ "+strings.Repeat("n", 26)+"…/")
+	assertNames(t, m, "▸ "+strings.Repeat("n", 24)+"…/")
 }
 
 func TestToggleKeepsExpansion(t *testing.T) {

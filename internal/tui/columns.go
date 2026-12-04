@@ -33,24 +33,26 @@ type column struct {
 	title      string
 	width      int
 	alignRight bool
-	// value returns the cell for e; d is nil until e's details have arrived.
-	value func(e scan.Entry, d *scan.Details) string
+	// value returns the cell for n in m.
+	value func(n *node, m Model) string
 }
 
 var (
-	typeColumn = column{title: "Type", width: 10, value: func(e scan.Entry, _ *scan.Details) string {
-		return typeLabel(e)
+	typeColumn = column{title: "Type", width: 10, value: func(n *node, _ Model) string {
+		return typeLabel(n.entry)
 	}}
-	sizeColumn = column{title: "Size", width: 8, alignRight: true, value: func(e scan.Entry, d *scan.Details) string {
-		if e.IsDir {
-			return ""
+	sizeColumn = column{title: "Size", width: 10, alignRight: true, value: func(n *node, m Model) string {
+		if n.entry.IsDir {
+			return m.sizeCell(n.path)
 		}
+		d := n.details
 		if cell, ok := detailsState(d); !ok {
 			return cell
 		}
 		return formatSize(d.Size)
 	}}
-	createdColumn = column{title: "Created", width: 16, value: func(_ scan.Entry, d *scan.Details) string {
+	createdColumn = column{title: "Created", width: 16, value: func(n *node, _ Model) string {
+		d := n.details
 		if cell, ok := detailsState(d); !ok {
 			return cell
 		}
@@ -59,7 +61,8 @@ var (
 		}
 		return formatTime(d.Created)
 	}}
-	modifiedColumn = column{title: "Modified", width: 16, value: func(_ scan.Entry, d *scan.Details) string {
+	modifiedColumn = column{title: "Modified", width: 16, value: func(n *node, _ Model) string {
+		d := n.details
 		if cell, ok := detailsState(d); !ok {
 			return cell
 		}

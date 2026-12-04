@@ -172,7 +172,7 @@ func TestClicksOutsideEntriesIgnored(t *testing.T) {
 	listed := moveCursor(t, open(t, path, width, 20), "empty")
 	loading, _ := send(moveCursor(t, open(t, path, width, 20), "empty"), key("right"))
 	loading, _ = send(loading, key("up"))
-	// width 60: Name is 30 cells, so separators are at 31 and 42.
+	// width 60: Name is 28 cells, so separators are at 29 and 42.
 	for _, tt := range []struct {
 		name string
 		m    Model
@@ -181,7 +181,7 @@ func TestClicksOutsideEntriesIgnored(t *testing.T) {
 		{"path", listed, 3, 0},
 		{"header", listed, 3, 1},
 		{"rule", listed, 3, 2},
-		{"first border", listed, 31, headerLines},
+		{"first border", listed, 29, headerLines},
 		{"second border", listed, 42, headerLines},
 		{"past the last row", listed, 3, headerLines + len(listed.list)},
 		{"footer", listed, 3, 19},
@@ -192,12 +192,12 @@ func TestClicksOutsideEntriesIgnored(t *testing.T) {
 			t.Errorf("click on %s moved the cursor to %q or changed the view", tt.name, cursorName(next))
 		}
 	}
-	if next, _ := send(listed, leftClick(32, headerLines)); cursorName(next) != "alpha" {
+	if next, _ := send(listed, leftClick(30, headerLines)); cursorName(next) != "alpha" {
 		t.Errorf("click beside a border: cursor on %q; want alpha", cursorName(next))
 	}
 }
 
-// longNames is a model at width 60, where Name is 30 cells, whose widest
+// longNames is a model at width 60, where Name is 28 cells, whose widest
 // Name text is 52 cells.
 func longNames(t *testing.T) Model {
 	return detailed(t, width, 6, false,
@@ -230,7 +230,7 @@ func TestNameScroll(t *testing.T) {
 		if m.nameScroll != nameScrollStep {
 			t.Errorf("%s: scrolled %d; want %d", tt.name, m.nameScroll, nameScrollStep)
 		}
-		if got := names(m); !slices.Equal(got, []string{strings.Repeat("a", 29) + "…", "ort"}) {
+		if got := names(m); !slices.Equal(got, []string{strings.Repeat("a", 27) + "…", "ort"}) {
 			t.Errorf("%s: names = %q; want every row shifted by 4", tt.name, got)
 		}
 		if !slices.Equal(afterName(m), afterName(base)) {
@@ -239,10 +239,10 @@ func TestNameScroll(t *testing.T) {
 		for range 10 {
 			m, _ = send(m, tt.right)
 		}
-		if m.nameScroll != 52-30 {
-			t.Errorf("%s: scrolled to %d; want it to stop at %d", tt.name, m.nameScroll, 52-30)
+		if m.nameScroll != 52-28 {
+			t.Errorf("%s: scrolled to %d; want it to stop at %d", tt.name, m.nameScroll, 52-28)
 		}
-		if got := names(m)[0]; got != strings.Repeat("a", 30) {
+		if got := names(m)[0]; got != strings.Repeat("a", 28) {
 			t.Errorf("%s: at the end, name = %q; want the end of the name, without …", tt.name, got)
 		}
 		for range 10 {
@@ -275,9 +275,9 @@ func TestNameScrollReclamped(t *testing.T) {
 	for range 10 {
 		m, _ = send(m, key("shift+right"))
 	}
-	// At width 75, Name is 32 cells.
-	if m, _ = send(m, tea.WindowSizeMsg{Width: 75, Height: 6}); m.nameScroll != 52-32 {
-		t.Errorf("after widening, scrolled %d; want %d", m.nameScroll, 52-32)
+	// At width 75, Name is 30 cells.
+	if m, _ = send(m, tea.WindowSizeMsg{Width: 75, Height: 6}); m.nameScroll != 52-30 {
+		t.Errorf("after widening, scrolled %d; want %d", m.nameScroll, 52-30)
 	}
 	if m, _ = send(m, tea.WindowSizeMsg{Width: 100, Height: 6}); m.nameScroll != 0 {
 		t.Errorf("after widening until names fit, scrolled %d; want 0", m.nameScroll)
@@ -306,7 +306,7 @@ func TestDeepNameTruncated(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := press(open(t, path, width, 10), "right")
-	assertNames(t, m, "▾ a/", "  ▸ "+strings.Repeat("d", 24)+"…/", "    "+strings.Repeat("f", 25)+"…")
+	assertNames(t, m, "▾ a/", "  ▸ "+strings.Repeat("d", 22)+"…/", "    "+strings.Repeat("f", 23)+"…")
 }
 
 func TestFooterShowsKeys(t *testing.T) {

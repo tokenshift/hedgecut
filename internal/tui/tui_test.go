@@ -14,20 +14,23 @@ import (
 
 const root = "/home/user/project"
 
-// width is a terminal width that fits Name, Size, and Modified, with 28
+// rootLine is the path line once the root has been listed and found empty.
+const rootLine = root + " — 0 B"
+
+// width is a terminal width that fits Name, Size, and Modified, with 26
 // cells for Name.
 const width = 60
 
 // row returns a row at width, without trailing spaces.
 func row(name, size, modified string) string {
-	return strings.TrimRight(fmt.Sprintf("  %-28s │ %8s │ %s", name, size, modified), " ")
+	return strings.TrimRight(fmt.Sprintf("  %-26s │ %10s │ %s", name, size, modified), " ")
 }
 
 var (
 	// header is the header row at width without Created.
 	header = row("Name", "Size", "Modified")
 	// underHeader is the line under the header at width.
-	underHeader = ruleLine(28, 8, 16)
+	underHeader = ruleLine(26, 10, 16)
 	// blank is an empty row at width.
 	blank = row("", "", "")
 )
@@ -54,9 +57,9 @@ func pending(name string) string {
 }
 
 // pendingFolder returns the row for a collapsed folder named name whose
-// details haven't arrived.
+// details haven't arrived, and that counting didn't reach.
 func pendingFolder(name string) string {
-	return collapsedRow(row(name+"/", "", loadingCell))
+	return collapsedRow(row(name+"/", unreportedCell, loadingCell))
 }
 
 // collapsedRow returns line, a row at depth 0, with a collapsed folder's
@@ -76,6 +79,12 @@ func looked(m Model, details ...scan.Details) detailsMsg {
 	return detailsMsg{folder: m.tree, gen: m.tree.gen, details: details}
 }
 
+// finished returns the final message from counting m's folder sizes having
+// found the root empty and reached no other folder.
+func finished(m Model) progressMsg {
+	return progressMsg{progress: scan.Progress{Done: map[string]scan.Size{m.tree.path: {}}}, final: true}
+}
+
 // send feeds msgs to m in order and returns the resulting model and the
 // command from the last message.
 func send(m Model, msgs ...tea.Msg) (Model, tea.Cmd) {
@@ -91,7 +100,7 @@ func send(m Model, msgs ...tea.Msg) (Model, tea.Cmd) {
 func loaded(t *testing.T, width, height int, entries ...scan.Entry) Model {
 	t.Helper()
 	m := New(root, nil)
-	m, _ = send(m, tea.WindowSizeMsg{Width: width, Height: height}, listed(m, false, entries...))
+	m, _ = send(m, tea.WindowSizeMsg{Width: width, Height: height}, listed(m, false, entries...), finished(m))
 	return m
 }
 
@@ -163,7 +172,7 @@ func TestViewListsEntriesUnderRoot(t *testing.T) {
 	t.Parallel()
 	m := loaded(t, width, 8, scan.Entry{Name: "docs", IsDir: true}, scan.Entry{Name: "main.go"})
 	assertView(t, m,
-		root,
+		rootLine,
 		header,
 		underHeader,
 		pendingFolder("docs"),
@@ -190,7 +199,7 @@ func TestQuitWorksWhileLoading(t *testing.T) {
 
 func TestViewShowsMessageForEmptyFolder(t *testing.T) {
 	t.Parallel()
-	assertView(t, loaded(t, width, 6), root, header, underHeader, row("(nothing to show)", "", ""), blank, footer(width, ""))
+	assertView(t, loaded(t, width, 6), rootLine, header, underHeader, row("(nothing to show)", "", ""), blank, footer(width, ""))
 }
 
 func TestQuitKeys(t *testing.T) {
@@ -229,7 +238,7 @@ func TestViewShowsScreenfulWithPosition(t *testing.T) {
 	t.Parallel()
 	m := loaded(t, width, 8, numbered(10)...)
 	assertView(t, m,
-		root,
+		rootLine,
 		header,
 		underHeader,
 		pending("file00"),
@@ -277,7 +286,7 @@ func TestViewAtEndShowsLastEntries(t *testing.T) {
 	t.Parallel()
 	m, _ := send(loaded(t, width, 7, numbered(10)...), key("end"))
 	assertView(t, m,
-		root,
+		rootLine,
 		header,
 		underHeader,
 		pending("file07"),
@@ -361,7 +370,7 @@ func TestViewKeepsLayoutWithUnprintableNames(t *testing.T) {
 	t.Parallel()
 	m := loaded(t, width, 7, scan.Entry{Name: "new\nline"}, scan.Entry{Name: "esc\x1b[2J"})
 	assertView(t, m,
-		root,
+		rootLine,
 		header,
 		underHeader,
 		pending(`"new\nline"`),
