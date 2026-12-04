@@ -57,12 +57,34 @@ func open(t *testing.T, path string, width, height int) Model {
 
 // drain runs cmd and feeds its message back into m, repeating with each
 // resulting command until there is none, and returns m and the messages.
+// As in Bubble Tea, commands run concurrently, batches are split up, and
+// messages are fed to m one at a time.
 func drain(m Model, cmd tea.Cmd) (Model, []tea.Msg) {
 	var msgs []tea.Msg
-	for cmd != nil {
-		msg := cmd()
+	results := make(chan tea.Msg)
+	running := 0
+	run := func(cmd tea.Cmd) {
+		if cmd != nil {
+			running++
+			go func() { results <- cmd() }()
+		}
+	}
+	run(cmd)
+	for running > 0 {
+		msg := <-results
+		running--
+		if batch, ok := msg.(tea.BatchMsg); ok {
+			for _, cmd := range batch {
+				run(cmd)
+			}
+			continue
+		}
+		if msg == nil {
+			continue
+		}
 		msgs = append(msgs, msg)
 		m, cmd = send(m, msg)
+		run(cmd)
 	}
 	return m, msgs
 }

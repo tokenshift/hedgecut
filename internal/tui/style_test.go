@@ -54,7 +54,8 @@ func assertBorders(t *testing.T, name string, m Model) {
 	if len(want) > 0 && (want[0] == 0 || want[len(want)-1] >= m.width-1) {
 		t.Errorf("%s: separators at %v form an outer frame at width %d", name, want, m.width)
 	}
-	if footer := lines[len(lines)-1]; !strings.HasPrefix(m.tree.path, lines[0]) || !strings.HasPrefix(footer, "hidden: ") {
+	path, _, _ := strings.Cut(lines[0], " — ")
+	if footer := lines[len(lines)-1]; !strings.HasPrefix(m.tree.path, strings.TrimSuffix(path, ellipsis)) || !strings.HasPrefix(footer, "hidden: ") {
 		t.Errorf("%s: want only the path above the header and the footer below the rows, got\n%s", name, strings.Join(lines, "\n"))
 	}
 }
@@ -86,7 +87,7 @@ func TestBordersLineUp(t *testing.T) {
 func TestRuleUnderHeader(t *testing.T) {
 	t.Parallel()
 	m := detailed(t, 100, 5, true, []scan.Entry{{Name: "a.txt"}}, []scan.Details{{Size: 1, Modified: modified, Created: created}})
-	if got, want := viewLines(m)[2], ruleLine(36, 10, 8, 16, 16); got != want {
+	if got, want := viewLines(m)[2], ruleLine(34, 10, 10, 16, 16); got != want {
 		t.Errorf("line 3 = %q; want %q", got, want)
 	}
 }
@@ -110,7 +111,7 @@ func TestHeadingStyles(t *testing.T) {
 	t.Parallel()
 	m := detailed(t, 100, 5, true, []scan.Entry{{Name: "a.txt"}}, []scan.Details{{Size: 1, Modified: modified, Created: created}})
 	lines := rawLines(m)
-	if want := pathStyle.Render(root); lines[0] != want {
+	if want := pathStyle.Render(root) + " — 0 B"; lines[0] != want {
 		t.Errorf("path line = %q; want %q", lines[0], want)
 	}
 	for _, title := range []string{"Name", "Type", "Size", "Created", "Modified"} {
@@ -147,7 +148,7 @@ func TestFolderNameStyle(t *testing.T) {
 	// Move the cursor to the file, so it doesn't style the rows checked.
 	m, _ = send(m, key("end"))
 	lines := rawLines(m)
-	for i, want := range []string{"src/", strings.Repeat("d", 26) + "…/"} {
+	for i, want := range []string{"src/", strings.Repeat("d", 24) + "…/"} {
 		if prefix := collapsedMarker + folderStyle.Render(want); !strings.HasPrefix(lines[3+i], prefix) {
 			t.Errorf("folder row = %q; want it to start with %q", lines[3+i], prefix)
 		}

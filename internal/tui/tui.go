@@ -3,6 +3,7 @@
 package tui
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"slices"
@@ -56,13 +57,25 @@ type Model struct {
 	// showHidden is whether hidden entries are shown everywhere, except in
 	// folders with settings of their own.
 	showHidden bool
-	err        error
-	width      int
-	height     int
-	offset     int // index of the first visible row
-	nameScroll int // cells the Name column is scrolled sideways
-	lastClick  click
-	now        func() time.Time
+	// sizes holds the finished folders' sizes by path, and running the
+	// bytes counted so far in unfinished ones.
+	sizes    map[string]scan.Size
+	running  map[string]int64
+	counting countState
+	// items is how many entries have been counted, itemsBefore how many of
+	// them by earlier runs, before counting was stopped.
+	items, itemsBefore int
+	cancel             context.CancelFunc
+	// links is handed to one counter run at a time.
+	links        *scan.Links
+	resumeQueued bool
+	err          error
+	width        int
+	height       int
+	offset       int // index of the first visible row
+	nameScroll   int // cells the Name column is scrolled sideways
+	lastClick    click
+	now          func() time.Time
 }
 
 // click is a left click on an entry, kept to recognize a double-click.
@@ -75,9 +88,12 @@ type click struct {
 // takes ownership of dir and closes it once the folder has been read.
 func New(root string, dir *os.File) Model {
 	return Model{
-		dir:  dir,
-		tree: &node{path: root, depth: -1, entry: scan.Entry{IsDir: true}, expanded: true, state: loading},
-		now:  time.Now,
+		dir:     dir,
+		tree:    &node{path: root, depth: -1, entry: scan.Entry{IsDir: true}, expanded: true, state: loading},
+		now:     time.Now,
+		sizes:   make(map[string]scan.Size),
+		running: make(map[string]int64),
+		links:   &scan.Links{},
 	}
 }
 
@@ -126,7 +142,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			folder.setEntries(msg.entries)
 			cmd = lookUpDetails(folder)
+			if folder == m.tree {
+				cmd = tea.Batch(cmd, m.startCounting())
+			}
 		}
+	case progressMsg:
+		cmd = m.applyProgress(msg)
 	case detailsMsg:
 		folder := msg.folder
 		if folder.gen != msg.gen || folder.state != ready {
@@ -145,12 +166,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.toggleHiddenEverywhere()
 		case ">":
 			m.hiddenTarget().toggleHidden(m.showHidden)
+		case "esc":
+			cmd = m.toggleCounting()
 		default:
 			cmd = m.press(msg.String())
 		}
 	case tea.MouseClickMsg:
-		onIndicator := m.height > headerLines && msg.Y == m.height-1 && msg.X < ansi.StringWidth(m.indicator())
+		onFooter := m.height > headerLines && msg.Y == m.height-1
+		onIndicator := onFooter && msg.X < ansi.StringWidth(m.indicator())
+		countStart := ansi.StringWidth(m.indicator() + indicatorKeys)
+		onCountText := onFooter && m.countText() != "" && msg.X >= countStart && msg.X < countStart+ansi.StringWidth(m.countText())
 		switch {
+		case onCountText && msg.Button == tea.MouseLeft:
+			cmd = m.toggleCounting()
 		case onIndicator && msg.Button == tea.MouseLeft:
 			m.toggleHiddenEverywhere()
 		case onIndicator && msg.Button == tea.MouseRight:
@@ -427,10 +455,14 @@ func (m Model) View() tea.View {
 		lines = append(lines, tableRow("", nameWidth, columns, blanks, false))
 	}
 
-	footer := m.indicator() + indicatorKeys + keyHelp
-	if above, below := m.offset, len(m.list)-m.offset-rows; above > 0 || below > 0 {
-		footer = fmt.Sprintf("%s%s↑%d ↓%d  %s", m.indicator(), indicatorKeys, above, max(0, below), keyHelp)
+	footer := m.indicator() + indicatorKeys
+	if text := m.countText(); text != "" {
+		footer += text + countKeys
 	}
+	if above, below := m.offset, len(m.list)-m.offset-rows; above > 0 || below > 0 {
+		footer += fmt.Sprintf("↑%d ↓%d  ", above, max(0, below))
+	}
+	footer += keyHelp
 	lines = append(lines, footerStyle.Render(footer))
 
 	view.SetContent(lipgloss.NewStyle().
@@ -440,14 +472,16 @@ func (m Model) View() tea.View {
 	return view
 }
 
-// pathLine renders the root path, followed by its symbol if it has its own
-// hidden-entries setting; a long path is cut to keep the symbol on screen.
+// pathLine renders the root path, followed by its total size, if any, and
+// its symbol, if it has its own hidden-entries setting; a long path is cut to
+// keep both on screen.
 func (m Model) pathLine() string {
-	path, symbol := displayName(m.tree.path), m.tree.symbol(m.showHidden)
-	if symbol != "" {
-		path = ansi.Truncate(path, max(0, m.width-ansi.StringWidth(symbol)), ellipsis)
+	tail := m.tree.symbol(m.showHidden)
+	if cell := m.sizeCell(m.tree.path); cell != "" {
+		tail = " — " + cell + tail
 	}
-	return pathStyle.Render(path) + symbol
+	path := ansi.Truncate(displayName(m.tree.path), max(0, m.width-ansi.StringWidth(tail)), ellipsis)
+	return pathStyle.Render(path) + tail
 }
 
 // tableRow renders r's Name cell and, for an entry, its cells in columns.
@@ -455,7 +489,7 @@ func (m Model) tableRow(r listRow, nameWidth int, columns []column) string {
 	cells := make([]string, len(columns))
 	if r.node != nil {
 		for j, c := range columns {
-			cells[j] = c.value(r.node.entry, r.node.details)
+			cells[j] = c.value(r.node, m)
 		}
 	}
 	selected := r.node != nil && r.node == m.cursor
