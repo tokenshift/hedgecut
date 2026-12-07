@@ -57,6 +57,13 @@ func TestUsageListsEveryOption(t *testing.T) {
 	})
 }
 
+func TestUsageMentionsHelpKey(t *testing.T) {
+	t.Parallel()
+	if !strings.Contains(usage, "press ? to show the keys") {
+		t.Errorf("usage doesn't mention ?:\n%s", usage)
+	}
+}
+
 func TestVersionPrintsOneLineAndExitsZero(t *testing.T) {
 	t.Parallel()
 	got := runWith("--version")

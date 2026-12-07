@@ -4,7 +4,6 @@ package tui
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"slices"
 	"strconv"
@@ -20,8 +19,6 @@ import (
 	"gitlab.com/tokenshift/hedgecut/internal/scan"
 )
 
-const keyHelp = "↑↓ move · ←→ open/close · shift+↑↓←→ page/scroll · 1-5 sort · 0 unsort · c columns · q quit"
-
 // Styles use the terminal's basic colors, so they follow its theme. Bubble
 // Tea drops the colors, keeping bold, faint, and reverse, when NO_COLOR is set
 // or the terminal has no color.
@@ -34,7 +31,6 @@ var (
 )
 
 const (
-	indicatorKeys       = " (./>) · "
 	scrolledNameMarker  = "‹ "
 	headerLines         = 3 // the path, the header, and the rule under it
 	wheelRows           = 3
@@ -68,7 +64,11 @@ type Model struct {
 	// of the column it acts on.
 	columnMode     bool
 	selectedColumn string
-	drag           columnDrag
+	// helpOpen is whether the help panel is shown, and help its lines,
+	// laid out for the terminal's width after every update.
+	helpOpen bool
+	help     []string
+	drag     columnDrag
 	// sizes holds the finished folders' sizes by path, and running the
 	// bytes counted so far in unfinished ones.
 	sizes    map[string]scan.Size
@@ -186,6 +186,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch msg.String() {
 		case "c":
 			m.startColumnMode()
+		case "?":
+			m.helpOpen = !m.helpOpen
 		case "q", "ctrl+c":
 			return m, tea.Quit
 		case ".":
@@ -201,11 +203,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case tea.MouseClickMsg:
 		m.drag = columnDrag{}
+		if m.inHelp(msg.Y) {
+			break
+		}
 		onFooter := m.height > headerLines && msg.Y == m.height-1
 		onIndicator := onFooter && msg.X < ansi.StringWidth(m.indicator())
-		countStart := ansi.StringWidth(m.indicator() + indicatorKeys)
+		countStart := ansi.StringWidth(m.indicator() + footerSep)
 		onCountText := onFooter && m.countText() != "" && msg.X >= countStart && msg.X < countStart+ansi.StringWidth(m.countText())
 		switch {
+		case onFooter && m.onHelpToggle(msg.X) && msg.Button == tea.MouseLeft:
+			m.helpOpen = !m.helpOpen
 		case onCountText && msg.Button == tea.MouseLeft:
 			cmd = m.toggleCounting()
 		case onIndicator && msg.Button == tea.MouseLeft:
@@ -222,6 +229,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.MouseReleaseMsg:
 		m.drag = columnDrag{}
 	case tea.MouseWheelMsg:
+		if m.inHelp(msg.Y) {
+			break
+		}
 		shift := msg.Mod.Contains(tea.ModShift)
 		switch {
 		case msg.Button == tea.MouseWheelLeft || msg.Button == tea.MouseWheelUp && shift:
@@ -358,6 +368,10 @@ func (m *Model) clickHeader(x int) {
 // row when rows move around it; when wheeled, the cursor moves to stay in
 // view instead.
 func (m *Model) refresh(wheeled bool) {
+	m.help = nil
+	if m.helpOpen {
+		m.help = m.helpContent()
+	}
 	old, oldCursor, screenRow := m.list, m.cursor, m.cursorIndex()-m.offset
 	m.list = flatten(nil, m.tree, m.tree.showsHidden(m.showHidden), m.showHidden, m.spinner(), m.sortOrder())
 	if i := m.cursorIndex(); !wheeled && i >= 0 && m.cursor == oldCursor {
@@ -484,10 +498,15 @@ func (m *Model) moveTo(i int) {
 	}
 }
 
-// rows returns how many rows fit between the header, the rule under it,
-// and the footer.
+// rows returns how many listing rows fit between the header, the rule under
+// it, and the footer, less the help panel when it's docked beneath them. When
+// the panel takes over, the listing is kept as though it were closed.
 func (m Model) rows() int {
-	return max(0, m.height-headerLines-1)
+	rows := max(0, m.height-headerLines-1)
+	if h := m.helpHeight(); rows-h >= minListRows {
+		return rows - h
+	}
+	return rows
 }
 
 // layout returns the detail columns that fit and the Name column's width,
@@ -540,18 +559,17 @@ func (m Model) View() tea.View {
 		lines = append(lines, tableRow("", nameWidth, columns, blanks, false))
 	}
 
-	footer := m.indicator() + indicatorKeys
-	if text := m.countText(); text != "" {
-		footer += text + countKeys
+	switch {
+	case m.helpTakesOver():
+		lines = append(lines[:1], m.helpLines(m.height-2)...)
+		for len(lines) < m.height-1 {
+			lines = append(lines, "")
+		}
+	case m.helpOpen:
+		lines = append(lines, m.helpLines(m.helpHeight())...)
 	}
-	if above, below := m.offset, len(m.list)-m.offset-rows; above > 0 || below > 0 {
-		footer += fmt.Sprintf("↑%d ↓%d  ", above, max(0, below))
-	}
-	if m.columnMode {
-		footer += m.columnHelp()
-	} else {
-		footer += keyHelp
-	}
+	parts, _ := m.footerParts()
+	footer := strings.Join(parts, footerSep)
 	lines = append(lines, footerStyle.Render(footer))
 
 	view.SetContent(lipgloss.NewStyle().

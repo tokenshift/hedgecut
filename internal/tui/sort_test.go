@@ -409,11 +409,11 @@ func TestSortOnHiddenColumnPersists(t *testing.T) {
 	}
 }
 
-func TestKeyHelpShowsSortKeys(t *testing.T) {
+func TestHelpShowsSortKeys(t *testing.T) {
 	t.Parallel()
-	m := loaded(t, 200, 6)
-	if f := footerLine(m); !strings.Contains(f, "1-5 sort · 0 unsort") {
-		t.Errorf("footer = %q; want the sort keys", f)
+	help := helpPanel(pressAll(loaded(t, 200, 40), "?"))
+	if !strings.Contains(help, "1–5  sort by column") || !strings.Contains(help, "0    default order") {
+		t.Errorf("help panel lacks the sort keys:\n%s", help)
 	}
 }
 

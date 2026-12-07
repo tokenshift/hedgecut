@@ -57,7 +57,7 @@ func TestIndicatorsAnimateTogether(t *testing.T) {
 				t.Errorf("frame %d: line %q; want %q", i, line, want[j])
 			}
 		}
-		if got, want := footerLine(m), "hidden: off (./>) · counting: 12,345 items "+f+" (esc) · "; !strings.HasPrefix(got, want) {
+		if got, want := footerLine(m), "hidden: off · counting: 12,345 items "+f+" · "; !strings.HasPrefix(got, want) {
 			t.Errorf("frame %d: footer %q; want it to start with %q", i, got, want)
 		}
 		if got := frames(m); len(got) != 1 {
@@ -78,7 +78,7 @@ func TestIndicatorStopsWhenCountingEnds(t *testing.T) {
 		}
 		return m
 	}
-	countStart := ansi.StringWidth("hidden: off" + indicatorKeys)
+	countStart := ansi.StringWidth("hidden: off" + footerSep)
 	for name, msg := range map[string]tea.Msg{
 		"finished": progressMsg{progress: scan.Progress{Done: map[string]scan.Size{root: {}, root + "/a": {}, root + "/b": {}}}, final: true},
 		"esc":      key("esc"),

@@ -215,15 +215,15 @@ func TestExpandShowsKnownSize(t *testing.T) {
 func TestCountingFooter(t *testing.T) {
 	t.Parallel()
 	m, _ := send(synthetic(t), progress(nil))
-	if got, want := footerLine(m), "hidden: off (./>) · counting: 12,345 items "+spinnerFrames[0]+" (esc) · "; !strings.HasPrefix(got, want) {
+	if got, want := footerLine(m), "hidden: off · counting: 12,345 items "+spinnerFrames[0]+" · "; !strings.HasPrefix(got, want) {
 		t.Errorf("footer = %q; want it to start with %q", got, want)
 	}
 	m, _ = send(m, key("esc"))
-	if got, want := footerLine(m), "hidden: off (./>) · counting stopped (esc) · "; !strings.HasPrefix(got, want) {
+	if got, want := footerLine(m), "hidden: off · counting stopped · "; !strings.HasPrefix(got, want) {
 		t.Errorf("stopping footer = %q; want it to start with %q", got, want)
 	}
 	m, _ = send(m, progressMsg{final: true, stopped: true})
-	if got, want := footerLine(m), "hidden: off (./>) · counting stopped (esc) · "; !strings.HasPrefix(got, want) {
+	if got, want := footerLine(m), "hidden: off · counting stopped · "; !strings.HasPrefix(got, want) {
 		t.Errorf("stopped footer = %q; want it to start with %q", got, want)
 	}
 	m, _ = send(m, progressMsg{final: true})
@@ -316,7 +316,7 @@ func TestResumeCounting(t *testing.T) {
 func TestClickCountingText(t *testing.T) {
 	t.Parallel()
 	m, _ := send(synthetic(t), progress(nil))
-	start := ansi.StringWidth(m.indicator() + indicatorKeys)
+	start := ansi.StringWidth(m.indicator() + footerSep)
 	if next, _ := send(m, leftClick(start-1, 7)); next.counting != counting {
 		t.Error("click before the counting text stopped counting")
 	}

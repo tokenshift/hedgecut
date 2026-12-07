@@ -160,7 +160,7 @@ func TestDetailsArriveInChunksAfterNames(t *testing.T) {
 		t.Fatal("loadedMsg started no details lookup")
 	}
 	m, _ = send(m, finished(m))
-	assertView(t, m, rootLine, header, underHeader, pending("file00"), pending("file01"), footer(width, "↑0 ↓148  "))
+	assertView(t, m, rootLine, header, underHeader, pending("file00"), pending("file01"), footer(width, "↑0 ↓148"))
 	if _, cmd := send(m, key("q")); !isQuit(cmd) {
 		t.Error("q while details load did not quit")
 	}

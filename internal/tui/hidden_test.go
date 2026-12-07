@@ -371,9 +371,10 @@ func TestHiddenRootListed(t *testing.T) {
 	assertNames(t, press(m, "."), "  a.txt")
 }
 
-func TestFooterShowsHiddenKeys(t *testing.T) {
+func TestHelpShowsHiddenKeys(t *testing.T) {
 	t.Parallel()
-	if got := footerLine(open(t, hiddenFixture(t), 100, 20)); !strings.Contains(got, "(./>)") {
-		t.Errorf("footer %q lacks the . and > keys", got)
+	help := helpPanel(press(open(t, hiddenFixture(t), 100, 40), "?"))
+	if !strings.Contains(help, ".  show/hide everywhere") || !strings.Contains(help, ">  show/hide in folder") {
+		t.Errorf("help panel lacks the . and > keys:\n%s", help)
 	}
 }

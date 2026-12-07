@@ -10,10 +10,7 @@ import (
 	"gitlab.com/tokenshift/hedgecut/internal/scan"
 )
 
-const (
-	partialMark = "≥"
-	countKeys   = " (esc) · "
-)
+const partialMark = "≥"
 
 // countState is how far folder sizes have been counted.
 type countState int
