@@ -20,7 +20,7 @@ import (
 	"gitlab.com/tokenshift/hedgecut/internal/scan"
 )
 
-const keyHelp = "↑↓ move · ←→ open/close · shift+←→ scroll · 1-5 sort · 0 unsort · q quit"
+const keyHelp = "↑↓ move · ←→ open/close · shift+↑↓←→ page/scroll · 1-5 sort · 0 unsort · c columns · q quit"
 
 // Styles use the terminal's basic colors, so they follow its theme. Bubble
 // Tea drops the colors, keeping bold, faint, and reverse, when NO_COLOR is set
@@ -60,6 +60,15 @@ type Model struct {
 	// sort is the columns entries are sorted by, highest priority first, or
 	// empty for the default order.
 	sort []sortKey
+	// widths holds the column widths the user has set, and hiddenColumns
+	// the columns they've hidden, by title.
+	widths        map[string]int
+	hiddenColumns map[string]bool
+	// columnMode is whether column mode is on, and selectedColumn the title
+	// of the column it acts on.
+	columnMode     bool
+	selectedColumn string
+	drag           columnDrag
 	// sizes holds the finished folders' sizes by path, and running the
 	// bytes counted so far in unfinished ones.
 	sizes    map[string]scan.Size
@@ -88,7 +97,9 @@ type Model struct {
 // click is a left click on an entry, kept to recognize a double-click.
 type click struct {
 	node *node
-	at   time.Time
+	// reveal is the first hidden column marked by a clicked doubled border.
+	reveal string
+	at     time.Time
 }
 
 // New returns a model that lists dir, whose absolute path is root. The model
@@ -169,7 +180,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		folder.detailed += len(msg.details)
 		cmd = lookUpDetails(folder)
 	case tea.KeyPressMsg:
+		if m.columnMode && m.columnKey(msg.String()) {
+			break
+		}
 		switch msg.String() {
+		case "c":
+			m.startColumnMode()
 		case "q", "ctrl+c":
 			return m, tea.Quit
 		case ".":
@@ -184,6 +200,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 	case tea.MouseClickMsg:
+		m.drag = columnDrag{}
 		onFooter := m.height > headerLines && msg.Y == m.height-1
 		onIndicator := onFooter && msg.X < ansi.StringWidth(m.indicator())
 		countStart := ansi.StringWidth(m.indicator() + indicatorKeys)
@@ -198,6 +215,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case msg.Button == tea.MouseLeft:
 			cmd = m.click(msg.X, msg.Y)
 		}
+	case tea.MouseMotionMsg:
+		if m.drag.active() {
+			m.dragTo(msg.X)
+		}
+	case tea.MouseReleaseMsg:
+		m.drag = columnDrag{}
 	case tea.MouseWheelMsg:
 		shift := msg.Mod.Contains(tea.ModShift)
 		switch {
@@ -229,9 +252,9 @@ func (m *Model) press(key string) tea.Cmd {
 		m.moveTo(m.entryFrom(i-1, -1))
 	case "down":
 		m.moveTo(m.entryFrom(i+1, 1))
-	case "pgup":
+	case "pgup", "shift+up":
 		m.moveTo(m.nearestEntry(i - m.rows()))
-	case "pgdown":
+	case "pgdown", "shift+down":
 		m.moveTo(m.nearestEntry(i + m.rows()))
 	case "home":
 		m.moveTo(m.entryFrom(0, 1))
@@ -265,20 +288,22 @@ func (m *Model) press(key string) tea.Cmd {
 // there, and on a folder's marker, or as the second click of a double-click,
 // it also expands or collapses the folder.
 func (m *Model) click(x, y int) tea.Cmd {
+	i := m.offset + y - headerLines
+	if c, offset, ok := m.borderAt(x); ok && y >= 1 && y-headerLines < m.rows() && i < len(m.list) {
+		if c.doubled && m.clickDoubledBorder(c) {
+			return nil
+		}
+		m.startDrag(c, x, offset)
+		if m.drag.active() || c.doubled {
+			return nil
+		}
+	}
 	if y == 1 {
 		m.clickHeader(x)
 		return nil
 	}
-	i := m.offset + y - headerLines
 	if y < headerLines || y-headerLines >= m.rows() || i >= len(m.list) || m.list[i].node == nil {
 		return nil
-	}
-	columns, border := m.layout()
-	for _, c := range columns {
-		if x == border+1 {
-			return nil
-		}
-		border += ansi.StringWidth(gap) + c.width
 	}
 	n := m.list[i].node
 	m.cursor = n
@@ -295,8 +320,22 @@ func (m *Model) click(x, y int) tea.Cmd {
 	return nil
 }
 
-// clickHeader chooses the column whose heading is at cell x to sort by,
-// unless x is on a border or past the last column.
+// borderAt returns the column whose left border covers cell x, if any, and
+// how many cells into the border x is.
+func (m Model) borderAt(x int) (column, int, bool) {
+	columns, border := m.layout()
+	for _, c := range columns {
+		if offset := x - border; offset >= 0 && offset < ansi.StringWidth(gap) {
+			return c, offset, true
+		}
+		border += ansi.StringWidth(gap) + c.width
+	}
+	return column{}, 0, false
+}
+
+// clickHeader chooses the column whose heading is at cell x to sort by. A
+// border, a placeholder's heading, and the space past the last column do
+// nothing.
 func (m *Model) clickHeader(x int) {
 	columns, border := m.layout()
 	if x < border {
@@ -305,7 +344,7 @@ func (m *Model) clickHeader(x int) {
 	}
 	for _, c := range columns {
 		start := border + ansi.StringWidth(gap)
-		if x >= start && x < start+c.width {
+		if x >= start && x < start+c.width && !c.placeholder {
 			m.chooseSort(c.title)
 			return
 		}
@@ -454,7 +493,7 @@ func (m Model) rows() int {
 // layout returns the detail columns that fit and the Name column's width,
 // including the indentation and markers.
 func (m Model) layout() ([]column, int) {
-	columns, nameWidth := layout(m.width, m.showCreated)
+	columns, nameWidth := layout(m.width, m.columns())
 	return columns, len(indent) + nameWidth
 }
 
@@ -473,7 +512,14 @@ func (m Model) View() tea.View {
 	columns, nameWidth := m.layout()
 	titles := make([]string, len(columns))
 	for i, c := range columns {
-		titles[i] = headingStyle.Render(m.headerTitle(c.title, c.width))
+		title, style := m.headerTitle(c.title, c.width), headingStyle
+		if c.placeholder {
+			title = placeholderTitle
+		}
+		if m.columnMode && c.title == m.selectedColumn {
+			style = style.Inherit(cursorStyle)
+		}
+		titles[i] = style.Render(title)
 	}
 	nameTitle := noMarker
 	if m.nameScroll > 0 {
@@ -501,7 +547,11 @@ func (m Model) View() tea.View {
 	if above, below := m.offset, len(m.list)-m.offset-rows; above > 0 || below > 0 {
 		footer += fmt.Sprintf("↑%d ↓%d  ", above, max(0, below))
 	}
-	footer += keyHelp
+	if m.columnMode {
+		footer += m.columnHelp()
+	} else {
+		footer += keyHelp
+	}
 	lines = append(lines, footerStyle.Render(footer))
 
 	view.SetContent(lipgloss.NewStyle().
@@ -528,6 +578,9 @@ func (m Model) tableRow(r listRow, nameWidth int, columns []column) string {
 	cells := make([]string, len(columns))
 	if r.node != nil {
 		for j, c := range columns {
+			if c.placeholder {
+				continue
+			}
 			cells[j] = c.value(r.node, m)
 		}
 	}

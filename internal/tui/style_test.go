@@ -128,7 +128,9 @@ func TestHeadingStyles(t *testing.T) {
 	if _, ok := headingStyle.GetForeground().(lipgloss.NoColor); !ok {
 		t.Errorf("heading color = %v; want none, to differ from the path", headingStyle.GetForeground())
 	}
-	if want := footerStyle.Render(footer(100, "")); lines[len(lines)-1] != want {
+	// The footer is styled before it's cut to the width, so a space at the
+	// cut is kept inside the style.
+	if want := footerStyle.Render(ansi.Truncate("hidden: off"+indicatorKeys+keyHelp, 100, "")); lines[len(lines)-1] != want {
 		t.Errorf("footer = %q; want %q", lines[len(lines)-1], want)
 	}
 	scrolled := rawLines(loaded(t, width, 6, numbered(10)...))

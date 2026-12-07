@@ -75,7 +75,12 @@ func (m *Model) sortByKey(key string) bool {
 		return true
 	}
 	columns, _ := m.layout()
-	shown := append([]column{nameColumn}, columns...)
+	shown := []column{nameColumn}
+	for _, c := range columns {
+		if !c.placeholder {
+			shown = append(shown, c)
+		}
+	}
 	if n <= len(shown) {
 		m.chooseSort(shown[n-1].title)
 	}

@@ -235,7 +235,7 @@ func TestLayoutDropsColumnsByPriority(t *testing.T) {
 		{1, ""},
 	}
 	for _, tt := range tests {
-		columns, nameWidth := layout(tt.width, true)
+		columns, nameWidth := layout(tt.width, detailColumns(true))
 		var titles []string
 		for _, c := range columns {
 			titles = append(titles, c.title)

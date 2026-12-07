@@ -135,6 +135,10 @@ func key(s string) tea.KeyPressMsg {
 		return tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModShift}
 	case "shift+left":
 		return tea.KeyPressMsg{Code: tea.KeyLeft, Mod: tea.ModShift}
+	case "shift+up":
+		return tea.KeyPressMsg{Code: tea.KeyUp, Mod: tea.ModShift}
+	case "shift+down":
+		return tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModShift}
 	case "enter":
 		return tea.KeyPressMsg{Code: tea.KeyEnter}
 	case "ctrl+c":
@@ -295,6 +299,17 @@ func TestViewAtEndShowsLastEntries(t *testing.T) {
 		pending("file09"),
 		footer(width, "↑7 ↓0  "),
 	)
+}
+
+func TestShiftArrowsPage(t *testing.T) {
+	t.Parallel()
+	base := loaded(t, width, 12, numbered(50)...)
+	for _, tt := range []struct{ page, shift string }{{"pgdown", "shift+down"}, {"pgup", "shift+up"}} {
+		paged, shifted := pressAll(base, "pgdown", "pgdown", tt.page), pressAll(base, "pgdown", "pgdown", tt.shift)
+		if cursorName(shifted) != cursorName(paged) || shifted.offset != paged.offset {
+			t.Errorf("%s: cursor %q, offset %d; want %q, %d as with %s", tt.shift, cursorName(shifted), shifted.offset, cursorName(paged), paged.offset, tt.page)
+		}
+	}
 }
 
 func TestNoScrollWhenEverythingFits(t *testing.T) {
