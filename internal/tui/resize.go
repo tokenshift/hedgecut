@@ -7,8 +7,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-const columnKeyHelp = ": ←→ choose · +- width · space hide · s sort · r reset · esc done"
-
 // columnDrag is a header border being dragged with the mouse.
 type columnDrag struct {
 	// title is the column being resized, or "" when there's no drag or it
@@ -223,12 +221,11 @@ func (m Model) shownColumn(title string) (column, bool) {
 	return columns[i], true
 }
 
-// columnHelp returns the key help shown in column mode, naming the selected
-// column.
+// columnHelp returns the footer's name for the column column mode acts on.
 func (m Model) columnHelp() string {
 	name := m.selectedColumn
 	if m.hiddenColumns[name] {
 		name += " (hidden)"
 	}
-	return name + columnKeyHelp
+	return name
 }

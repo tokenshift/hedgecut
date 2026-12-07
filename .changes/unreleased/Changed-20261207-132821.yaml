@@ -1,0 +1,3 @@
+kind: Changed
+body: The footer shows status and a short reminder instead of a list of keys, so it fits narrower terminals.
+time: 2026-12-07T13:28:21.647964-05:00

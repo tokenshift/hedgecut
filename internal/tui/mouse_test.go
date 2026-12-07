@@ -308,12 +308,3 @@ func TestDeepNameTruncated(t *testing.T) {
 	m := press(open(t, path, width, 10), "right")
 	assertNames(t, m, "▾ a/", "  ▸ "+strings.Repeat("d", 22)+"…/", "    "+strings.Repeat("f", 23)+"…")
 }
-
-func TestFooterShowsKeys(t *testing.T) {
-	t.Parallel()
-	for _, k := range []string{"↑↓ move", "←→ open/close", "shift+↑↓←→ page/scroll", "q quit"} {
-		if !strings.Contains(keyHelp, k) {
-			t.Errorf("key help %q lacks %q", keyHelp, k)
-		}
-	}
-}

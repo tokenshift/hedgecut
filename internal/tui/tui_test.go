@@ -46,10 +46,16 @@ func ruleLine(nameWidth int, widths ...int) string {
 	return line
 }
 
-// footer returns the footer at width w with hidden entries not shown and the
-// scroll position position (e.g. "↑0 ↓6  "), as cut to the terminal.
+// footer returns the footer at width w with hidden entries not shown, the
+// help panel closed, and the scroll position position (e.g. "↑0 ↓6", or ""
+// when not scrolled), as cut to the terminal.
 func footer(w int, position string) string {
-	return strings.TrimRight(ansi.Truncate("hidden: off"+indicatorKeys+position+keyHelp, w, ""), " ")
+	parts := []string{"hidden: off"}
+	if position != "" {
+		parts = append(parts, position)
+	}
+	parts = append(parts, "? help", "q quit")
+	return strings.TrimRight(ansi.Truncate(strings.Join(parts, " · "), w, ""), " ")
 }
 
 // pending returns the row for a file named name whose details haven't arrived.
@@ -214,8 +220,8 @@ func TestQuitKeys(t *testing.T) {
 			t.Errorf("%s did not quit", k)
 		}
 	}
-	if !strings.Contains(keyHelp, "q quit") {
-		t.Errorf("key help %q does not show the quit key", keyHelp)
+	if got := footerLine(loaded(t, width, 6)); !strings.Contains(got, "q quit") {
+		t.Errorf("footer %q does not show the quit key", got)
 	}
 }
 
@@ -250,7 +256,7 @@ func TestViewShowsScreenfulWithPosition(t *testing.T) {
 		pending("file01"),
 		pending("file02"),
 		pending("file03"),
-		footer(width, "↑0 ↓6  "),
+		footer(width, "↑0 ↓6"),
 	)
 }
 
@@ -297,7 +303,7 @@ func TestViewAtEndShowsLastEntries(t *testing.T) {
 		pending("file07"),
 		pending("file08"),
 		pending("file09"),
-		footer(width, "↑7 ↓0  "),
+		footer(width, "↑7 ↓0"),
 	)
 }
 

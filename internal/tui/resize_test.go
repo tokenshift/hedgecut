@@ -261,7 +261,7 @@ func TestColumnModeStarts(t *testing.T) {
 		t.Fatalf("header %q is reversed before column mode", rawLines(m)[1])
 	}
 	m = pressAll(m, "c")
-	if got := footerLine(m); !strings.Contains(got, "Type"+columnKeyHelp) || strings.Contains(got, keyHelp) {
+	if got := footerLine(m); !strings.HasSuffix(got, "Type · ? help · esc done") || strings.Contains(got, "q quit") {
 		t.Errorf("footer %q; want column mode's keys for Type", got)
 	}
 	if !slices.Contains(sgrParams(rawLines(m)[1]), 7) {
@@ -293,7 +293,7 @@ func TestColumnModeKeys(t *testing.T) {
 		}
 	}
 	m = pressAll(m, "right", "space")
-	if !strings.Contains(headerLine(m), placeholderTitle) || !strings.Contains(footerLine(m), "Size (hidden)"+columnKeyHelp) {
+	if !strings.Contains(headerLine(m), placeholderTitle) || !strings.Contains(footerLine(m), "Size (hidden) · ? help · esc done") {
 		t.Errorf("hidden Size in column mode: header %q, footer %q; want a placeholder and Size (hidden)", headerLine(m), footerLine(m))
 	}
 	m = pressAll(m, "left", "right")
@@ -301,7 +301,7 @@ func TestColumnModeKeys(t *testing.T) {
 		t.Errorf("selected %s; want the hidden Size to be selectable", m.selectedColumn)
 	}
 	for _, k := range []string{"esc", "enter", "c"} {
-		if next := pressAll(m, k); next.columnMode || strings.Contains(footerLine(next), columnKeyHelp[:20]) {
+		if next := pressAll(m, k); next.columnMode || strings.Contains(footerLine(next), "esc done") {
 			t.Errorf("%q didn't end column mode", k)
 		}
 	}
@@ -366,8 +366,8 @@ func TestColumnModeSorts(t *testing.T) {
 	if got, want := order(hidden), order(pressAll(sortable(t, 12), "2")); !slices.Equal(got, want) {
 		t.Errorf("s on hidden Type: order %v; want sorted by Type, %v", got, want)
 	}
-	if !strings.Contains(footerLine(m), "s sort") {
-		t.Errorf("footer %q; want s sort in column mode's key help", footerLine(m))
+	if !strings.Contains(helpPanel(pressAll(m, "?")), "sort by it") {
+		t.Errorf("help panel lacks s in column mode:\n%s", helpPanel(pressAll(m, "?")))
 	}
 }
 
@@ -581,7 +581,7 @@ func TestColumnModeWithoutColor(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := ansi.Strip(b.String())
-	if !strings.Contains(text, "Size (hidden)"+columnKeyHelp) || !strings.Contains(text, placeholderTitle) {
+	if !strings.Contains(text, "Size (hidden) · ? help · esc done") || !strings.Contains(text, placeholderTitle) {
 		t.Errorf("NO_COLOR column mode lacks the selected column's name or placeholder:\n%s", text)
 	}
 	if !strings.Contains(headerLine(pressAll(m, "esc")), "║") {

@@ -4,7 +4,7 @@ Planned work that isn't specced yet. This is a list of intentions, not commitmen
 
 ## Next
 
-- **Help view.** A separate view listing every key and mouse action (opened with e.g. `?`), so the footer can show only the essentials instead of a key help that's cut off on narrower terminals (it no longer fits at 100 columns).
+*Nothing yet.*
 
 ## Later
 

@@ -28,6 +28,7 @@ Usage:
 
 With no path, lists the current folder; with one path, lists that folder.
 Comparing several paths isn't supported yet.
+While it's running, press ? to show the keys and mouse actions.
 
 Options:
   -h, --help     show this help and exit
