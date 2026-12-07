@@ -28,7 +28,7 @@ The listing ([specs 0002](../0002-list-current-folder/spec.md) to [0005](../0005
 Cursor:
 
 - [x] Given the listing has loaded, then a cursor is on the first entry, shown by reverse video across the whole row (still visible with `NO_COLOR`).
-- [x] Given the cursor, when Up/Down is pressed, then it moves one row; Page Up/Page Down move it one screen; Home/End move it to the first/last row. It stops at the first and last rows, and the view scrolls only as needed to keep it visible.
+- [x] Given the cursor, when Up/Down is pressed, then it moves one row; Page Up/Page Down, or Shift+Up/Shift+Down on keyboards without them, move it one screen; Home/End move it to the first/last row. It stops at the first and last rows, and the view scrolls only as needed to keep it visible.
 - [x] Given the terminal is resized, then the cursor stays on the same entry and stays visible.
 
 Expanding and collapsing:

@@ -18,10 +18,16 @@ import (
 const (
 	indent       = "  "
 	gap          = " │ "
+	doubleGap    = " ║ "
 	rule         = "─"
 	cross        = "┼"
+	doubleCross  = "╫"
 	minNameWidth = 20
-	ellipsis     = "…"
+	// minColumnWidth is the narrowest a detail column can be resized to.
+	minColumnWidth = 3
+	// placeholderTitle heads a hidden column's placeholder in column mode.
+	placeholderTitle = "·"
+	ellipsis         = "…"
 
 	unreadableCell = "?"
 	unreportedCell = "—"
@@ -37,6 +43,15 @@ type column struct {
 	// sortValue returns what n sorts by in this column, and false while that
 	// isn't known.
 	sortValue func(n *node, m Model) (sortValue, bool)
+	// doubled is set when the user has hidden columns just before this one:
+	// its left border is drawn doubled, and dragging it shows reveal, the
+	// first of them.
+	doubled bool
+	reveal  string
+	// placeholder marks a column with no values: a hidden column shown in
+	// column mode, or the marker after the last column for hidden columns
+	// there.
+	placeholder bool
 }
 
 var (
@@ -109,14 +124,19 @@ func (m Model) detailsState(d *scan.Details) (string, bool) {
 	return "", true
 }
 
-// layout returns the detail columns that fit beside a Name of at least
+// detailColumns returns the detail columns in display order, at their
+// default widths, including Created if showCreated.
+func detailColumns(showCreated bool) []column {
+	if showCreated {
+		return []column{typeColumn, sizeColumn, createdColumn, modifiedColumn}
+	}
+	return []column{typeColumn, sizeColumn, modifiedColumn}
+}
+
+// layout returns those of columns that fit beside a Name of at least
 // minNameWidth cells in a terminal width cells wide, in display order, and
 // the width left for Name. Columns are dropped lowest-priority first.
-func layout(width int, showCreated bool) ([]column, int) {
-	columns := []column{typeColumn, sizeColumn, modifiedColumn}
-	if showCreated {
-		columns = []column{typeColumn, sizeColumn, createdColumn, modifiedColumn}
-	}
+func layout(width int, columns []column) ([]column, int) {
 	for _, drop := range []string{createdColumn.title, typeColumn.title, modifiedColumn.title, sizeColumn.title} {
 		nameWidth := width - ansi.StringWidth(indent)
 		for _, c := range columns {
@@ -137,7 +157,7 @@ func tableRow(name string, nameWidth int, columns []column, cells []string, sele
 	b.WriteString(name)
 	b.WriteString(paint(strings.Repeat(" ", max(0, nameWidth-ansi.StringWidth(name))), selected))
 	for i, c := range columns {
-		b.WriteString(paint(gap+fit(cells[i], c.width, c.alignRight), selected))
+		b.WriteString(paint(c.separator()+fit(cells[i], c.width, c.alignRight), selected))
 	}
 	return b.String()
 }
@@ -156,9 +176,21 @@ func ruleRow(nameWidth int, columns []column) string {
 	var b strings.Builder
 	b.WriteString(strings.Repeat(rule, nameWidth))
 	for _, c := range columns {
-		b.WriteString(rule + cross + strings.Repeat(rule, c.width+1))
+		crossing := cross
+		if c.doubled {
+			crossing = doubleCross
+		}
+		b.WriteString(rule + crossing + strings.Repeat(rule, c.width+1))
 	}
 	return b.String()
+}
+
+// separator returns the border drawn before c.
+func (c column) separator() string {
+	if c.doubled {
+		return doubleGap
+	}
+	return gap
 }
 
 // nameCell returns r's Name cell: its indentation, a folder's marker, and its

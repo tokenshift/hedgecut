@@ -311,7 +311,7 @@ func TestDeepNameTruncated(t *testing.T) {
 
 func TestFooterShowsKeys(t *testing.T) {
 	t.Parallel()
-	for _, k := range []string{"↑↓ move", "←→ open/close", "shift+←→ scroll", "q quit"} {
+	for _, k := range []string{"↑↓ move", "←→ open/close", "shift+↑↓←→ page/scroll", "q quit"} {
 		if !strings.Contains(keyHelp, k) {
 			t.Errorf("key help %q lacks %q", keyHelp, k)
 		}
