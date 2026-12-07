@@ -181,7 +181,7 @@ func TestUnknownValuesSortLast(t *testing.T) {
 func TestRunningAndPartialSizesSort(t *testing.T) {
 	t.Parallel()
 	m := synthetic(t)
-	m, _ = send(m, progress(map[string]scan.Size{inRoot("a"): {Bytes: 10, Partial: true}}, scan.Running{Path: inRoot("b"), Bytes: 20}))
+	m, _ = send(m, progress(map[string]scan.Size{inRoot("a"): {Bytes: 10, Unread: 1}}, scan.Running{Path: inRoot("b"), Bytes: 20}))
 	m = pressAll(m, "2", "2")
 	assertOrder(t, m, "b", "a")
 	m, _ = send(m, progress(nil, scan.Running{Path: inRoot("b"), Bytes: 5}))
@@ -191,7 +191,7 @@ func TestRunningAndPartialSizesSort(t *testing.T) {
 func TestResortsAsValuesArrive(t *testing.T) {
 	t.Parallel()
 	m := pressAll(sortable(t, 12), "3", "3")
-	m, _ = send(m, progress(map[string]scan.Size{inRoot("Docs"): {Bytes: 10000}}))
+	m, _ = send(m, key("R"), progress(map[string]scan.Size{inRoot("Docs"): {Bytes: 10000}}))
 	assertOrder(t, m, "Docs", "src", "A.go", "c.png", "b.txt", "d.txt")
 
 	m = New(root, nil)

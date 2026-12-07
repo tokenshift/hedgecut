@@ -72,6 +72,12 @@ type node struct {
 	// sort, kept so that sorting again starts from nearly sorted entries.
 	sorted []*node
 	own    setting
+	// stale reports that the folder's contents are out of date, to be read
+	// again when it's next shown; relisting that they're being read again
+	// while the old ones are still shown.
+	stale, relisting bool
+	// removed reports that the entry was gone when its folder was relisted.
+	removed bool
 }
 
 // showsHidden reports whether hidden entries are shown in folder n, where
@@ -188,6 +194,9 @@ func flatten(rows []listRow, folder *node, shown, global bool, spinner string, o
 		r := listRow{node: child, depth: depth}
 		if child.entry.IsDir {
 			r.tail = "/" + child.symbol(global)
+			if child.relisting {
+				r.tail = "/" + spinner + child.symbol(global)
+			}
 		}
 		rows = append(rows, r)
 		if child.expanded {
@@ -224,18 +233,42 @@ type detailsMsg struct {
 }
 
 // expand shows folder's contents, and returns a command reading them if they
-// haven't been read.
+// haven't been read or are out of date.
 func expand(folder *node) tea.Cmd {
 	folder.expanded = true
-	if folder.state != notLoaded {
+	if folder.state != notLoaded && !folder.stale {
 		return nil
 	}
-	folder.state = loading
+	return relist(folder)
+}
+
+// relist returns a command reading folder's contents. Contents already read
+// stay shown until the new ones arrive; a folder that couldn't be read shows
+// that it's loading.
+func relist(folder *node) tea.Cmd {
+	folder.stale = false
+	if folder.state == ready {
+		folder.relisting = true
+	} else {
+		folder.state = loading
+	}
 	folder.gen++
 	path, gen := folder.path, folder.gen
 	return func() tea.Msg {
 		entries, err := scan.ListAt(path)
 		return loadedMsg{folder: folder, gen: gen, entries: entries, err: err}
+	}
+}
+
+// markStale marks folder and every folder beneath it whose contents have
+// been read as out of date.
+func markStale(folder *node) {
+	if folder.state == notLoaded {
+		return
+	}
+	folder.stale = true
+	for _, child := range folder.children {
+		markStale(child)
 	}
 }
 
@@ -261,14 +294,47 @@ func toggle(n *node) tea.Cmd {
 	return nil
 }
 
-// setEntries makes entries folder's children.
+// setEntries makes entries folder's children. A child already there, with
+// the same name and kind, is kept with its state and details, which are
+// looked up again; the others are marked removed.
 func (folder *node) setEntries(entries []scan.Entry) {
-	folder.state = ready
-	folder.sorted = nil
+	type key struct {
+		name  string
+		isDir bool
+	}
+	old := make(map[key]*node, len(folder.children))
+	for _, child := range folder.children {
+		old[key{child.entry.Name, child.entry.IsDir}] = child
+	}
+	folder.state, folder.relisting, folder.err = ready, false, nil
+	folder.sorted, folder.detailed = nil, 0
 	folder.children = make([]*node, len(entries))
 	for i, e := range entries {
-		folder.children[i] = &node{entry: e, parent: folder, depth: folder.depth + 1, path: filepath.Join(folder.path, e.Name)}
+		k := key{e.Name, e.IsDir}
+		child, ok := old[k]
+		if ok {
+			delete(old, k)
+			child.entry = e
+		} else {
+			child = &node{entry: e, parent: folder, depth: folder.depth + 1, path: filepath.Join(folder.path, e.Name)}
+		}
+		folder.children[i] = child
 	}
+	for _, child := range old {
+		child.removed = true
+	}
+}
+
+// relistStale returns the commands relisting folder's expanded children that
+// are out of date.
+func relistStale(folder *node) tea.Cmd {
+	var cmds []tea.Cmd
+	for _, child := range folder.children {
+		if child.expanded && child.stale {
+			cmds = append(cmds, relist(child))
+		}
+	}
+	return tea.Batch(cmds...)
 }
 
 // lookUpDetails returns a command that looks up the next chunk of folder's

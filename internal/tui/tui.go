@@ -79,14 +79,20 @@ type Model struct {
 	items, itemsBefore int
 	cancel             context.CancelFunc
 	// links is handed to one counter run at a time.
-	links        *scan.Links
-	resumeQueued bool
-	err          error
-	width        int
-	height       int
-	offset       int // index of the first visible row
-	nameScroll   int // cells the Name column is scrolled sideways
-	lastClick    click
+	links *scan.Links
+	// active holds the folders to count, in order, and paused those whose
+	// counting is stopped; run is the one being counted, if any.
+	active, paused []*job
+	run            *job
+	// stale holds the sizes from before a refresh, shown until the folders'
+	// new sizes are counted.
+	stale      map[string]scan.Size
+	err        error
+	width      int
+	height     int
+	offset     int // index of the first visible row
+	nameScroll int // cells the Name column is scrolled sideways
+	lastClick  click
 	// frame is the progress indicator's frame, and ticking whether the next
 	// one is pending.
 	frame   int
@@ -110,6 +116,7 @@ func New(root string, dir *os.File) Model {
 		tree:    &node{path: root, depth: -1, entry: scan.Entry{IsDir: true}, expanded: true, state: loading},
 		now:     time.Now,
 		sizes:   make(map[string]scan.Size),
+		stale:   make(map[string]scan.Size),
 		running: make(map[string]int64),
 		links:   &scan.Links{},
 	}
@@ -145,22 +152,23 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 	case loadedMsg:
 		folder := msg.folder
-		if folder.gen != msg.gen || folder.state != loading {
+		if folder.gen != msg.gen || folder.state != loading && !folder.relisting {
 			break
 		}
+		first := folder == m.tree && m.counting == notCounting
 		switch {
-		case msg.err != nil && folder == m.tree:
+		case msg.err != nil && first:
 			m.err = msg.err
 			return m, tea.Quit
 		case msg.err != nil:
-			folder.state, folder.err = failed, msg.err
+			folder.state, folder.err, folder.relisting = failed, msg.err, false
+			folder.children, folder.sorted, folder.detailed = nil, nil, 0
 		default:
-			if folder == m.tree {
-				m.showCreated = msg.showCreated
-			}
 			folder.setEntries(msg.entries)
-			cmd = lookUpDetails(folder)
-			if folder == m.tree {
+			cmd = tea.Batch(lookUpDetails(folder), relistStale(folder))
+			if first {
+				m.showCreated = msg.showCreated
+				m.active = []*job{{path: folder.path}}
 				cmd = tea.Batch(cmd, m.startCounting())
 			}
 		}
@@ -196,6 +204,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.hiddenTarget().toggleHidden(m.showHidden)
 		case "esc":
 			cmd = m.toggleCounting()
+		case "r", "R":
+			cmd = m.refreshFolder(msg.String() == "R")
 		default:
 			if !m.sortByKey(msg.String()) {
 				cmd = m.press(msg.String())
@@ -411,6 +421,9 @@ func (m Model) listedNear(old []listRow) *node {
 	for _, r := range m.list {
 		listed[r.node] = r.node != nil
 	}
+	if n := m.replacement(old, listed); n != nil {
+		return n
+	}
 	for n := m.cursor.parent; n != nil; n = n.parent {
 		if listed[n] {
 			return n
@@ -425,6 +438,57 @@ func (m Model) listedNear(old []listRow) *node {
 		}
 	}
 	return nil
+}
+
+// replacement returns the entry that takes the place of the cursor's entry,
+// or of the folder containing it, when a refresh found it gone: the next
+// entry after it in old, the rows before the update, in the same folder and
+// still listed, or else the one before it. It returns nil if the cursor's
+// entry wasn't removed or no other entry of its folder is listed.
+func (m Model) replacement(old []listRow, listed map[*node]bool) *node {
+	var gone *node
+	for n := m.cursor; n != nil; n = n.parent {
+		if n.removed {
+			gone = n
+		}
+	}
+	i := slices.IndexFunc(old, func(r listRow) bool { return r.node == gone })
+	if gone == nil || i < 0 {
+		return nil
+	}
+	sibling := func(j int) bool {
+		return old[j].node != nil && old[j].node.parent == gone.parent && listed[old[j].node]
+	}
+	for j := i + 1; j < len(old); j++ {
+		if sibling(j) {
+			return old[j].node
+		}
+	}
+	for j := i - 1; j >= 0; j-- {
+		if sibling(j) {
+			return old[j].node
+		}
+	}
+	return nil
+}
+
+// refreshFolder reads again the folder the per-folder hidden toggle applies
+// to, or the whole tree if everything, with its expanded folders, and counts
+// its size again. Nothing is refreshed before the tree is first listed.
+func (m *Model) refreshFolder(everything bool) tea.Cmd {
+	if m.counting == notCounting {
+		return nil
+	}
+	folder := m.tree
+	if !everything {
+		folder = m.hiddenTarget()
+	}
+	markStale(folder)
+	var cmd tea.Cmd
+	if folder.expanded {
+		cmd = relist(folder)
+	}
+	return tea.Batch(cmd, m.refreshSizes(folder.path))
 }
 
 // toggleHiddenEverywhere flips whether hidden entries are shown, and clears
@@ -584,6 +648,9 @@ func (m Model) View() tea.View {
 // keep both on screen.
 func (m Model) pathLine() string {
 	tail := m.tree.symbol(m.showHidden)
+	if m.tree.relisting {
+		tail = m.spinner() + tail
+	}
 	if cell := m.sizeCell(m.tree.path); cell != "" {
 		tail = " — " + cell + tail
 	}

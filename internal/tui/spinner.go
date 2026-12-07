@@ -31,8 +31,8 @@ func (m Model) spinner() string {
 // busy reports whether anything on the listing or in the footer is in
 // progress, and so shows the indicator.
 func (m Model) busy() bool {
-	return m.counting == counting || slices.ContainsFunc(m.list, func(r listRow) bool {
-		return r.loading || r.node != nil && r.node.details == nil
+	return m.counting == counting || m.tree.relisting || slices.ContainsFunc(m.list, func(r listRow) bool {
+		return r.loading || r.node != nil && (r.node.details == nil || r.node.relisting)
 	})
 }
 

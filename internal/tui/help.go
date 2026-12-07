@@ -55,6 +55,8 @@ var listHelp = []helpGroup{
 	}},
 	{"Other", []helpEntry{
 		{"Esc", "stop/resume counting"},
+		{"r", "refresh folder"},
+		{"R", "refresh everything"},
 		{"c", "column mode"},
 		{"?", "show/hide help"},
 		{"q/Ctrl+C", "quit"},

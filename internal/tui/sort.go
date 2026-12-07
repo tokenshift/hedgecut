@@ -38,9 +38,14 @@ func hasDetails(d *scan.Details) bool {
 }
 
 // sizeSortValue returns what the folder at path sorts by in the Size column:
-// its total, or its running total while being counted.
+// its total, its old total while being counted again, or its running total
+// while being counted.
 func (m Model) sizeSortValue(path string) (sortValue, bool) {
-	if size, ok := m.sizes[path]; ok {
+	size, ok := m.sizes[path]
+	if !ok {
+		size, ok = m.stale[path]
+	}
+	if ok {
 		return sortValue{number: size.Bytes}, !size.Elsewhere
 	}
 	bytes, ok := m.running[path]
