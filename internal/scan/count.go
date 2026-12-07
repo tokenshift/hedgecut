@@ -2,8 +2,11 @@ package scan
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -13,9 +16,8 @@ const reportInterval = 100 * time.Millisecond
 // Size is a folder's total size.
 type Size struct {
 	Bytes int64
-	// Partial reports that some of the folder's contents couldn't be read,
-	// so Bytes is a lower bound.
-	Partial bool
+	// Unread is how many entries beneath the folder couldn't be read.
+	Unread int
 	// Elsewhere reports that the folder is on another filesystem than its
 	// parent, so it wasn't counted.
 	Elsewhere bool
@@ -32,6 +34,12 @@ type Progress struct {
 	Running []Running
 }
 
+// Partial reports that some of the folder's contents couldn't be read, so
+// Bytes is a lower bound.
+func (s Size) Partial() bool {
+	return s.Unread > 0
+}
+
 // Running is an unfinished folder's total so far.
 type Running struct {
 	Path  string
@@ -39,10 +47,59 @@ type Running struct {
 }
 
 // Links records the files counted so far that may have other hard links, so
-// each is counted only once. The zero value is empty and ready to use. It
-// isn't safe for concurrent use.
+// each is counted only once, and the folder each was counted in. The zero
+// value is empty and ready to use. It isn't safe for concurrent use.
 type Links struct {
-	ids map[fileID]struct{}
+	ids map[fileID]int32
+	// folders holds the folders that ids index, each once.
+	folders []string
+	// folder indexes folders by path.
+	folder map[string]int32
+}
+
+// add records id as counted in the folder at path, reporting false if it was
+// already counted.
+func (l *Links) add(id fileID, path string) bool {
+	if _, seen := l.ids[id]; seen {
+		return false
+	}
+	if l.ids == nil {
+		l.ids, l.folder = make(map[fileID]int32), make(map[string]int32)
+	}
+	i, ok := l.folder[path]
+	if !ok {
+		i = int32(len(l.folders))
+		l.folders = append(l.folders, path)
+		l.folder[path] = i
+	}
+	l.ids[id] = i
+	return true
+}
+
+// Forget forgets the files counted at or beneath dir, so counting dir again
+// counts them as a first count would.
+func (l *Links) Forget(dir string) {
+	gone := make(map[int32]bool)
+	for path, i := range l.folder {
+		if Within(path, dir) {
+			gone[i] = true
+			delete(l.folder, path)
+		}
+	}
+	if len(gone) == 0 {
+		return
+	}
+	for id, i := range l.ids {
+		if gone[i] {
+			delete(l.ids, id)
+		}
+	}
+}
+
+// Within reports whether path is dir or beneath it.
+func Within(path, dir string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // fileID identifies a file across its hard links: a device or volume, and
@@ -72,12 +129,12 @@ type item struct {
 
 // frame is a folder being counted.
 type frame struct {
-	path    string
-	device  uint64
-	items   []item
-	next    int
-	bytes   int64
-	partial bool
+	path   string
+	device uint64
+	items  []item
+	next   int
+	bytes  int64
+	unread int
 	// ids are the hard-linked files met directly in this folder, which a
 	// stop forgets, since this folder's total is then thrown away.
 	ids []fileID
@@ -89,7 +146,8 @@ type frame struct {
 // Within each folder, hidden entries are counted after the others, so the
 // sizes of visible folders are finished first.
 // Folders in done, finished by an earlier Count, aren't counted again; links
-// holds the hard-linked files they contain. Count calls report as it goes,
+// holds the hard-linked files they contain. A root that doesn't exist counts
+// as empty, not unread. Count calls report as it goes,
 // at most every reportInterval, and once at the end. It returns early, with
 // stopped set, when ctx is cancelled.
 func Count(ctx context.Context, root string, done map[string]Size, links *Links, report func(Progress)) (stopped bool) {
@@ -98,9 +156,6 @@ func Count(ctx context.Context, root string, done map[string]Size, links *Links,
 
 // count is Count, listing folders with listFolder.
 func count(ctx context.Context, root string, done map[string]Size, links *Links, report func(Progress), listFolder func(string) ([]item, error)) bool {
-	if links.ids == nil {
-		links.ids = make(map[fileID]struct{})
-	}
 	p := Progress{Done: make(map[string]Size)}
 	push := func(stack []*frame, path string, device uint64) []*frame {
 		items, err := listFolder(path)
@@ -113,7 +168,13 @@ func count(ctx context.Context, root string, done map[string]Size, links *Links,
 			}
 			return 1
 		})
-		return append(stack, &frame{path: path, device: device, items: items, partial: err != nil})
+		f := &frame{path: path, device: device, items: items}
+		// A root that no longer exists is empty, as it is to its parent,
+		// where a fresh count wouldn't find it at all.
+		if err != nil && (len(stack) > 0 || !errors.Is(err, fs.ErrNotExist)) {
+			f.unread = 1
+		}
+		return append(stack, f)
 	}
 	stack := push(nil, root, rootDevice(root))
 	last := time.Now()
@@ -139,7 +200,7 @@ func count(ctx context.Context, root string, done map[string]Size, links *Links,
 		f := stack[len(stack)-1]
 		if f.next == len(f.items) {
 			stack = stack[:len(stack)-1]
-			size := Size{Bytes: f.bytes, Partial: f.partial}
+			size := Size{Bytes: f.bytes, Unread: f.unread}
 			p.Done[f.path] = size
 			if len(stack) > 0 {
 				stack[len(stack)-1].add(size)
@@ -151,7 +212,7 @@ func count(ctx context.Context, root string, done map[string]Size, links *Links,
 		p.Items++
 		switch {
 		case it.err != nil:
-			f.partial = true
+			f.unread++
 		case it.dir:
 			path := filepath.Join(f.path, it.name)
 			if size, ok := done[path]; ok {
@@ -162,10 +223,9 @@ func count(ctx context.Context, root string, done map[string]Size, links *Links,
 				stack = push(stack, path, it.device)
 			}
 		case it.hasID:
-			if _, seen := links.ids[it.id]; seen {
+			if !links.add(it.id, f.path) {
 				break
 			}
-			links.ids[it.id] = struct{}{}
 			f.ids = append(f.ids, it.id)
 			f.bytes += it.size
 		default:
@@ -182,5 +242,5 @@ func count(ctx context.Context, root string, done map[string]Size, links *Links,
 // add adds a finished subfolder's size to f.
 func (f *frame) add(size Size) {
 	f.bytes += size.Bytes
-	f.partial = f.partial || size.Partial
+	f.unread += size.Unread
 }

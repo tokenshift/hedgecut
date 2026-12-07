@@ -547,7 +547,7 @@ func TestColumnLayoutSurvivesUpdates(t *testing.T) {
 	m := hideColumns(pressAll(sortable(t, 12), "c", "right", "right", "-", "-", "esc"), "Size")
 	want := borders(m)
 	m = expandWith(m, "src", []scan.Entry{{Name: "main.go"}}, []scan.Details{{Size: 1, Modified: at(2024)}})
-	m, _ = send(m, progress(nil))
+	m, _ = send(m, key("R"), progress(nil))
 	m = pressAll(m, "3", ".")
 	if got := borders(m); !slices.Equal(got, want) {
 		t.Errorf("borders at %v after updates; want %v", got, want)

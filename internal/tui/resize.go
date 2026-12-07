@@ -173,6 +173,7 @@ func (m *Model) columnKey(key string) bool {
 		m.setHidden(m.selectedColumn, !m.hiddenColumns[m.selectedColumn])
 	case "r":
 		m.widths, m.hiddenColumns = nil, nil
+	case "R":
 	default:
 		return false
 	}

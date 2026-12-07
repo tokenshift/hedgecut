@@ -261,7 +261,7 @@ func TestHelpListsEveryAction(t *testing.T) {
 	help := helpPanel(pressAll(loaded(t, 200, 60), "?"))
 	for _, want := range []string{
 		"Up/Down", "Page Up/Page Down", "Shift+Up/Shift+Down", "Home/End", "Right", "Left", "Enter", "Shift+Left/Right",
-		".  ", ">  ", "Esc", "1–5", "0  ", "c  ", "?  ", "q/Ctrl+C",
+		".  ", ">  ", "Esc", "r  ", "R  ", "1–5", "0  ", "c  ", "?  ", "q/Ctrl+C",
 		"click  ", "click ▸/▾", "double-click  ", "wheel", "Shift+wheel", "click heading", "drag border", "drag ║",
 		"double-click ║", "click hidden:", "right-click hidden:", "click counting", "click ? help",
 	} {
@@ -358,9 +358,9 @@ func TestFooterHasNoKeyList(t *testing.T) {
 
 func TestFooterFits80Columns(t *testing.T) {
 	t.Parallel()
-	m := loaded(t, 80, 10, numbered(1200)...)
-	m, _ = send(m, progressMsg{progress: scan.Progress{Items: 123456}})
-	m.counting = counting
+	m := New(root, nil)
+	m, _ = send(m, tea.WindowSizeMsg{Width: 80, Height: 10}, listed(m, false, numbered(1200)...),
+		progressMsg{progress: scan.Progress{Items: 123456}})
 	m = pressAll(m, strings.Split(strings.Repeat("pgdown ", 20), " ")[:20]...)
 	got := footerLine(m)
 	if !strings.Contains(got, "123,456") || !strings.Contains(got, "↑1") || !strings.HasSuffix(got, "? help · q quit") {

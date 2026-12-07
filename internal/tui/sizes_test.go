@@ -145,7 +145,7 @@ func TestSizeCells(t *testing.T) {
 	if got, want := sizeCellOf(t, m, "a/"), "340 MiB"+spinnerFrames[0]; got != want {
 		t.Errorf("running a = %q; want %q", got, want)
 	}
-	m, _ = send(m, progress(map[string]scan.Size{a: {Bytes: 1023 << 20, Partial: true}, b: {Elsewhere: true}}))
+	m, _ = send(m, progress(map[string]scan.Size{a: {Bytes: 1023 << 20, Unread: 1}, b: {Elsewhere: true}}))
 	if got := sizeCellOf(t, m, "a/"); got != "≥1023 MiB" {
 		t.Errorf("partial a = %q; want ≥1023 MiB", got)
 	}
@@ -162,15 +162,15 @@ func TestRootTotal(t *testing.T) {
 	t.Parallel()
 	m := synthetic(t)
 	for _, tt := range []struct {
-		msg  progressMsg
+		msgs []tea.Msg
 		want string
 	}{
-		{progress(nil), root + " — " + spinnerFrames[0]},
-		{progress(nil, scan.Running{Path: root, Bytes: 2048}), root + " — 2.0 KiB" + spinnerFrames[0]},
-		{progressMsg{progress: scan.Progress{Running: []scan.Running{{Path: root, Bytes: 2048}}}, final: true, stopped: true}, root + " — ≥2.0 KiB"},
-		{progressMsg{progress: scan.Progress{Done: map[string]scan.Size{root: {Bytes: 12 << 30}}}, final: true}, root + " — 12 GiB"},
+		{[]tea.Msg{progress(nil)}, root + " — " + spinnerFrames[0]},
+		{[]tea.Msg{progress(nil, scan.Running{Path: root, Bytes: 2048})}, root + " — 2.0 KiB" + spinnerFrames[0]},
+		{[]tea.Msg{key("esc"), progressMsg{progress: scan.Progress{Running: []scan.Running{{Path: root, Bytes: 2048}}}, final: true, stopped: true}}, root + " — ≥2.0 KiB"},
+		{[]tea.Msg{key("esc"), progressMsg{progress: scan.Progress{Done: map[string]scan.Size{root: {Bytes: 12 << 30}}}, final: true}}, root + " — 12 GiB"},
 	} {
-		m, _ = send(m, tt.msg)
+		m, _ = send(m, tt.msgs...)
 		if got := viewLines(m)[0]; got != tt.want {
 			t.Errorf("path line = %q; want %q", got, tt.want)
 		}
@@ -226,7 +226,7 @@ func TestCountingFooter(t *testing.T) {
 	if got, want := footerLine(m), "hidden: off · counting stopped · "; !strings.HasPrefix(got, want) {
 		t.Errorf("stopped footer = %q; want it to start with %q", got, want)
 	}
-	m, _ = send(m, progressMsg{final: true})
+	m, _ = send(m, key("esc"), progressMsg{final: true})
 	if got := footerLine(m); strings.Contains(got, "counting") {
 		t.Errorf("finished footer = %q; want no counting text", got)
 	}
@@ -304,7 +304,7 @@ func TestResumeCounting(t *testing.T) {
 
 	m, cmd = listedOnly(t, path, width, 10)
 	m, _ = send(m, key("esc"), key("esc"))
-	if !m.resumeQueued {
+	if len(m.active) != 1 || m.counting != stopping {
 		t.Fatal("esc while stopping didn't queue a resume")
 	}
 	m, _ = drain(m, cmd)
