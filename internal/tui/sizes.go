@@ -55,11 +55,8 @@ func (m *Model) startCounting() tea.Cmd {
 	}
 	forget := false
 	if !j.started {
+		j.before = m.baseSize(j)
 		j.started, forget = true, true
-		j.before = m.sizes[j.path]
-		if old, ok := m.stale[j.path]; ok {
-			j.before = old
-		}
 		for path, size := range m.sizes {
 			if !scan.Within(path, j.path) {
 				continue
@@ -74,6 +71,14 @@ func (m *Model) startCounting() tea.Cmd {
 	m.cancel, m.counting, m.run = cancel, counting, j
 	ch := make(chan progressMsg)
 	path, done, links := j.path, maps.Clone(m.sizes), m.links
+	// A folder beneath with a count of its own still to finish, such as the
+	// stopped count of a root moved up from, is taken at the size the
+	// finished sizes above it include; finishing it adjusts them.
+	for _, k := range slices.Concat(m.active, m.paused) {
+		if k != j && k.path != j.path && scan.Within(k.path, j.path) {
+			done[k.path] = m.baseSize(k)
+		}
+	}
 	run := func() tea.Msg {
 		defer close(ch)
 		if forget {
@@ -94,6 +99,19 @@ func (m *Model) startCounting() tea.Cmd {
 	return tea.Batch(run, next(ch))
 }
 
+// baseSize returns the size of job k's folder that the finished sizes of
+// its ancestors include: the one set aside when it started, or else the one
+// it would set aside.
+func (m Model) baseSize(k *job) scan.Size {
+	if k.started {
+		return k.before
+	}
+	if old, ok := m.stale[k.path]; ok {
+		return old
+	}
+	return m.sizes[k.path]
+}
+
 // next returns a command that waits for the counter's next report.
 func next(ch <-chan progressMsg) tea.Cmd {
 	return func() tea.Msg {
@@ -108,10 +126,17 @@ func next(ch <-chan progressMsg) tea.Cmd {
 // waiting for the next one, or, after the last, starting the next job.
 func (m *Model) applyProgress(msg progressMsg) tea.Cmd {
 	j := m.run
-	maps.Copy(m.sizes, msg.progress.Done)
+	// A run cancelled by moving the root may still report folders outside it.
+	for path, size := range msg.progress.Done {
+		if scan.Within(path, m.tree.path) {
+			m.sizes[path] = size
+		}
+	}
 	forgetWithin(m.running, j.path)
 	for _, r := range msg.progress.Running {
-		m.running[r.Path] = r.Bytes
+		if scan.Within(r.Path, m.tree.path) {
+			m.running[r.Path] = r.Bytes
+		}
 	}
 	m.items = m.itemsBefore + msg.progress.Items
 	if !msg.final {
@@ -119,7 +144,7 @@ func (m *Model) applyProgress(msg progressMsg) tea.Cmd {
 	}
 	m.itemsBefore = m.items
 	m.run = nil
-	if !msg.stopped {
+	if !msg.stopped && m.queued(j) {
 		m.finish(j)
 	}
 	return m.continueCounting()

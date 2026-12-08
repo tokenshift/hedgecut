@@ -152,7 +152,7 @@ func TestSizeCells(t *testing.T) {
 	if got := sizeCellOf(t, m, "b/"); got != unreportedCell {
 		t.Errorf("other filesystem b = %q; want %q", got, unreportedCell)
 	}
-	line := viewLines(m)[headerLines]
+	line := viewLines(m)[headerLines+1]
 	if !strings.Contains(line, "│  ≥1023 MiB │") {
 		t.Errorf("row = %q; want the size right-aligned in 10 cells", line)
 	}

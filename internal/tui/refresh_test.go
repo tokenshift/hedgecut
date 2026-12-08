@@ -373,7 +373,7 @@ func TestRefreshMissingRoot(t *testing.T) {
 		t.Fatal("root gone after startup quit; want the UI kept running")
 	}
 	lines := viewLines(m)
-	if !strings.HasPrefix(strings.TrimSpace(lines[headerLines]), "(cannot read:") || !strings.HasSuffix(lines[0], " — 0 B") {
+	if !strings.HasPrefix(strings.TrimSpace(lines[headerLines+1]), "(cannot read:") || !strings.HasSuffix(lines[0], " — 0 B") {
 		t.Errorf("view =\n%s\nwant the reason in place of the entries, total 0 B", strings.Join(lines, "\n"))
 	}
 	write(t, path, "g", 20)

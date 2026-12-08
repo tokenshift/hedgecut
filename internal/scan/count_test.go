@@ -3,6 +3,7 @@ package scan
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -479,5 +480,36 @@ func TestCountMissingRootIsEmpty(t *testing.T) {
 	gone := filepath.Join(t.TempDir(), "gone")
 	if got := countAll(gone).sizes[gone]; got != (Size{}) {
 		t.Errorf("missing root = %+v; want empty and complete", got)
+	}
+}
+
+func TestLinksRetain(t *testing.T) {
+	t.Parallel()
+	var l Links
+	ids := map[string]fileID{"/r/a": {file: [2]uint64{1}}, "/r/ab": {file: [2]uint64{2}}, "/r/a/b": {file: [2]uint64{3}}}
+	for path, id := range ids {
+		l.add(id, path)
+	}
+	l.Retain("/r/a")
+	for path, id := range ids {
+		_, kept := l.ids[id]
+		if want := path != "/r/ab"; kept != want {
+			t.Errorf("after Retain(/r/a), %s kept = %v; want %v", path, kept, want)
+		}
+	}
+}
+
+func TestCountUnreadableRootKeepsDone(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	done := map[string]Size{
+		filepath.Join(root, "sub"):         {Bytes: 40, Unread: 1},
+		filepath.Join(root, "sub", "deep"): {Bytes: 30},
+	}
+	c := countWith(context.Background(), root, done, &Links{}, func(string) ([]item, error) {
+		return nil, fs.ErrPermission
+	})
+	if got, want := c.sizes[root], (Size{Bytes: 40, Unread: 2}); got != want {
+		t.Errorf("unreadable root = %+v; want %+v, its finished folder's size as a lower bound", got, want)
 	}
 }

@@ -34,6 +34,8 @@ var (
 	underHeader = ruleLine(26, 10, 16)
 	// blank is an empty row at width.
 	blank = row("", "", "")
+	// upRow is the .. row at width.
+	upRow = row(upName, "", "")
 )
 
 // ruleLine returns the expected line under the header for a Name of
@@ -147,6 +149,8 @@ func key(s string) tea.KeyPressMsg {
 		return tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModShift}
 	case "enter":
 		return tea.KeyPressMsg{Code: tea.KeyEnter}
+	case "backspace":
+		return tea.KeyPressMsg{Code: tea.KeyBackspace}
 	case "ctrl+c":
 		return tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
 	}
@@ -186,9 +190,9 @@ func TestViewListsEntriesUnderRoot(t *testing.T) {
 		rootLine,
 		header,
 		underHeader,
+		upRow,
 		pendingFolder("docs"),
 		pending("main.go"),
-		blank,
 		blank,
 		footer(width, ""),
 	)
@@ -197,7 +201,7 @@ func TestViewListsEntriesUnderRoot(t *testing.T) {
 func TestViewShowsLoadingUntilListed(t *testing.T) {
 	t.Parallel()
 	m, _ := send(New(root, nil), tea.WindowSizeMsg{Width: width, Height: 6})
-	assertView(t, m, root, header, underHeader, row("Loading"+spinnerFrames[0], "", ""), blank, footer(width, ""))
+	assertView(t, m, root, header, underHeader, upRow, row("Loading"+spinnerFrames[0], "", ""), footer(width, ""))
 }
 
 func TestQuitWorksWhileLoading(t *testing.T) {
@@ -210,7 +214,7 @@ func TestQuitWorksWhileLoading(t *testing.T) {
 
 func TestViewShowsMessageForEmptyFolder(t *testing.T) {
 	t.Parallel()
-	assertView(t, loaded(t, width, 6), rootLine, header, underHeader, row("(nothing to show)", "", ""), blank, footer(width, ""))
+	assertView(t, loaded(t, width, 6), rootLine, header, underHeader, upRow, row("(nothing to show)", "", ""), footer(width, ""))
 }
 
 func TestQuitKeys(t *testing.T) {
@@ -252,32 +256,33 @@ func TestViewShowsScreenfulWithPosition(t *testing.T) {
 		rootLine,
 		header,
 		underHeader,
+		upRow,
 		pending("file00"),
 		pending("file01"),
 		pending("file02"),
-		pending("file03"),
-		footer(width, "↑0 ↓6"),
+		footer(width, "↑0 ↓7"),
 	)
 }
 
 func TestCursorKeys(t *testing.T) {
 	t.Parallel()
-	// 50 entries at height 12: 8 rows, so the last screenful starts at 42.
+	// .. and 50 entries at height 12: 8 rows, so the last screenful starts
+	// at 43. The cursor starts on the first entry, after ..
 	tests := []struct {
 		keys           []string
 		cursor, offset int
 	}{
-		{nil, 0, 0},
-		{[]string{"down"}, 1, 0},
-		{[]string{"down", "down", "up"}, 1, 0},
-		{[]string{"pgdown"}, 8, 1},
-		{[]string{"pgdown", "pgdown", "pgup"}, 8, 8},
-		{[]string{"end"}, 49, 42},
+		{nil, 1, 0},
+		{[]string{"down"}, 2, 0},
+		{[]string{"down", "down", "up"}, 2, 0},
+		{[]string{"pgdown"}, 9, 2},
+		{[]string{"pgdown", "pgdown", "pgup"}, 9, 9},
+		{[]string{"end"}, 50, 43},
 		{[]string{"end", "home"}, 0, 0},
 		{[]string{"up"}, 0, 0},
 		{[]string{"pgup"}, 0, 0},
-		{[]string{"end", "down"}, 49, 42},
-		{[]string{"end", "pgdown"}, 49, 42},
+		{[]string{"end", "down"}, 50, 43},
+		{[]string{"end", "pgdown"}, 50, 43},
 	}
 	for _, tt := range tests {
 		t.Run(strings.Join(tt.keys, ","), func(t *testing.T) {
@@ -303,7 +308,7 @@ func TestViewAtEndShowsLastEntries(t *testing.T) {
 		pending("file07"),
 		pending("file08"),
 		pending("file09"),
-		footer(width, "↑7 ↓0"),
+		footer(width, "↑8 ↓0"),
 	)
 }
 
@@ -329,7 +334,7 @@ func TestNoScrollWhenEverythingFits(t *testing.T) {
 func TestResizeKeepsScrollInBounds(t *testing.T) {
 	t.Parallel()
 	m, _ := send(loaded(t, width, 12, numbered(50)...), key("end"), tea.WindowSizeMsg{Width: width, Height: 32})
-	if want := 50 - 28; m.offset != want {
+	if want := 1 + 50 - 28; m.offset != want {
 		t.Errorf("offset = %d; want %d so the last entry is on the last row", m.offset, want)
 	}
 	m, _ = send(m, tea.WindowSizeMsg{Width: width, Height: 102})
@@ -395,9 +400,9 @@ func TestViewKeepsLayoutWithUnprintableNames(t *testing.T) {
 		rootLine,
 		header,
 		underHeader,
+		upRow,
 		pending(`"new\nline"`),
 		pending(`"esc\x1b[2J"`),
-		blank,
 		footer(width, ""),
 	)
 }

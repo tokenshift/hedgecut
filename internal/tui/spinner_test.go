@@ -41,18 +41,19 @@ func frames(m Model) map[string]int {
 
 func TestIndicatorsAnimateTogether(t *testing.T) {
 	t.Parallel()
-	m := busyModel(t, width, 8)
+	m := busyModel(t, width, 9)
 	for i := range 2*len(spinnerFrames) + 1 {
 		f := spinnerFrames[i%len(spinnerFrames)]
 		want := []string{
 			root + " — 340 MiB" + f,
+			upRow,
 			"▾" + row("a/", "340 MiB"+f, f)[1:],
 			row("  Loading"+f, "", ""),
 			collapsedRow(row("b/", f, f)),
 			row("c", f, f),
 		}
 		lines := viewLines(m)
-		for j, line := range []string{lines[0], lines[3], lines[4], lines[5], lines[6]} {
+		for j, line := range []string{lines[0], lines[3], lines[4], lines[5], lines[6], lines[7]} {
 			if line != want[j] {
 				t.Errorf("frame %d: line %q; want %q", i, line, want[j])
 			}
@@ -97,13 +98,13 @@ func TestIndicatorStopsWhenCountingEnds(t *testing.T) {
 
 func TestIndicatorLeavesFinishedRows(t *testing.T) {
 	t.Parallel()
-	m := busyModel(t, width, 8)
+	m := busyModel(t, width, 9)
 	m, _ = send(m, loadedMsg{folder: m.tree.children[0], gen: m.tree.children[0].gen, err: &fs.PathError{Op: "open", Path: root + "/a", Err: fs.ErrPermission}})
 	if got := names(m)[1]; strings.ContainsAny(got, strings.Join(spinnerFrames, "")) {
 		t.Errorf("failed listing row = %q; want no indicator", got)
 	}
 	m, _ = send(m, looked(m, scan.Details{Modified: modified}, scan.Details{Modified: modified}, scan.Details{Size: 1, Modified: modified}))
-	if got, want := viewLines(m)[6], row("c", "1 B", formatTime(modified)); got != want {
+	if got, want := viewLines(m)[7], row("c", "1 B", formatTime(modified)); got != want {
 		t.Errorf("row once details arrived = %q; want %q", got, want)
 	}
 }
@@ -152,7 +153,7 @@ func TestFrameRate(t *testing.T) {
 
 func TestIndicatorWithoutColor(t *testing.T) {
 	t.Parallel()
-	m := busyModel(t, width, 8)
+	m := busyModel(t, width, 9)
 	render := func(m Model) string {
 		var b strings.Builder
 		w := &colorprofile.Writer{Forward: &b, Profile: colorprofile.ASCII}
@@ -171,7 +172,7 @@ func TestIndicatorWithoutColor(t *testing.T) {
 
 func TestIndicatorKeepsLayout(t *testing.T) {
 	t.Parallel()
-	m := busyModel(t, width, 8)
+	m := busyModel(t, width, 9)
 	layoutOf := func(m Model) []int {
 		var widths []int
 		for _, line := range strings.Split(ansi.Strip(m.View().Content), "\n") {

@@ -58,7 +58,7 @@ func inRoot(name string) string {
 func order(m Model) []string {
 	var paths []string
 	for _, r := range m.list {
-		if r.node != nil {
+		if r.node != nil && r.node != m.up {
 			rel, _ := filepath.Rel(root, r.node.path)
 			paths = append(paths, filepath.ToSlash(rel))
 		}
@@ -240,7 +240,7 @@ func TestCursorKeepsScreenRowOnResort(t *testing.T) {
 
 func TestCursorRowClampedAtEnds(t *testing.T) {
 	t.Parallel()
-	m := pressAll(folders(t), "home")
+	m := pressAll(folders(t), "home", "down")
 	// The cursor's entry, f29 at the top, moves to the bottom.
 	m, _ = send(m, progress(map[string]scan.Size{inRoot("f29"): {Bytes: 0}}))
 	i := m.cursorIndex()

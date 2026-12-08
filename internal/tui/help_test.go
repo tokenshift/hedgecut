@@ -143,7 +143,7 @@ var helpActions = [][]tea.Msg{
 	{leftClick(5, 4), leftClick(5, 4)},
 	{leftClick(0, 3)},
 	{leftClick(70, 1)},
-	{leftClick(0, 0)},
+	{leftClick(99, 0)},
 	{wheel(tea.MouseWheelDown, 0), wheel(tea.MouseWheelUp, 0), wheel(tea.MouseWheelDown, tea.ModShift)},
 }
 
