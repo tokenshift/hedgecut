@@ -110,7 +110,7 @@ func TestToggleWhileLoading(t *testing.T) {
 
 func TestExpandWhileShown(t *testing.T) {
 	t.Parallel()
-	m := press(press(open(t, hiddenFixture(t), width, 20), "."), "home")
+	m := press(press(press(open(t, hiddenFixture(t), width, 20), "."), "home"), "down")
 	m = press(m, "right")
 	if got, want := names(m)[:4], []string{"▾ .cache/", "  ▸ .deep/", "    .inner", "    inner.txt"}; !slices.Equal(got, want) {
 		t.Errorf("names = %q; want %q", got, want)
@@ -237,10 +237,10 @@ func TestHiddenNamesFaint(t *testing.T) {
 	t.Parallel()
 	m := press(open(t, hiddenFixture(t), width, 20), ".")
 	lines := rawLines(m)
-	if want := collapsedMarker + folderStyle.Faint(true).Render(".cache/"); !strings.HasPrefix(lines[headerLines], want) {
-		t.Errorf("hidden folder row = %q; want it to start with %q", lines[headerLines], want)
+	if want := collapsedMarker + folderStyle.Faint(true).Render(".cache/"); !strings.HasPrefix(lines[headerLines+1], want) {
+		t.Errorf("hidden folder row = %q; want it to start with %q", lines[headerLines+1], want)
 	}
-	envRow := lines[headerLines+4]
+	envRow := lines[headerLines+5]
 	if want := noMarker + lipgloss.NewStyle().Faint(true).Render(".env"); !strings.HasPrefix(envRow, want) {
 		t.Errorf("hidden file row = %q; want it to start with %q", envRow, want)
 	}
@@ -253,7 +253,7 @@ func TestHiddenNamesFaint(t *testing.T) {
 	if _, err := w.WriteString(m.View().Content); err != nil {
 		t.Fatal(err)
 	}
-	asciiRow := strings.Split(b.String(), "\n")[headerLines+4]
+	asciiRow := strings.Split(b.String(), "\n")[headerLines+5]
 	if !slices.Contains(sgrParams(asciiRow), 2) {
 		t.Errorf("hidden file row with NO_COLOR %q is not faint", asciiRow)
 	}
@@ -305,7 +305,7 @@ func TestCursorLeavesHiddenEntry(t *testing.T) {
 		t.Errorf("hiding .git with the cursor inside: cursor on %q; want its visible ancestor proj", cursorName(m))
 	}
 
-	m = press(press(press(open(t, path, width, 20), "."), "home"), "right")
+	m = press(press(press(press(open(t, path, width, 20), "."), "home"), "down"), "right")
 	m = press(moveCursor(t, m, "inner.txt"), ".")
 	if cursorName(m) != "hidden-only" {
 		t.Errorf("hiding .cache with the cursor inside: cursor on %q; want the next visible entry", cursorName(m))

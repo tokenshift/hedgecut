@@ -48,8 +48,8 @@ func TestClickMovesCursor(t *testing.T) {
 	if got := m.cursorIndex(); got != m.offset+2 || cmd != nil {
 		t.Errorf("click on the third row: cursor at %d, command %v; want %d and none", got, cmd, m.offset+2)
 	}
-	if m.offset != 42 {
-		t.Errorf("click scrolled the view to %d; want it to stay at 42", m.offset)
+	if m.offset != 43 {
+		t.Errorf("click scrolled the view to %d; want it to stay at 43", m.offset)
 	}
 }
 
@@ -57,18 +57,18 @@ func TestMarkerClickToggles(t *testing.T) {
 	t.Parallel()
 	path, hasLink := fixture(t)
 	m := moveCursor(t, open(t, path, width, 20), "top.txt")
-	m = clicked(m, 0, headerLines)
+	m = clicked(m, 0, headerLines+1)
 	if cursorName(m) != "alpha" || names(m)[1] != "  ▸ beta/" {
 		t.Errorf("click on alpha's marker: cursor %q, view %v; want alpha expanded with the cursor on it", cursorName(m), names(m))
 	}
-	m = clicked(m, 2, headerLines+1)
+	m = clicked(m, 2, headerLines+2)
 	if cursorName(m) != "beta" || names(m)[2] != "      deep.txt" {
 		t.Errorf("click on beta's marker: cursor %q, view %v; want beta expanded", cursorName(m), names(m))
 	}
-	m = clicked(m, 0, headerLines)
+	m = clicked(m, 0, headerLines+1)
 	assertNames(t, m, topLevel(hasLink)...)
 
-	if m, cmd := send(m, leftClick(1, headerLines)); cmd != nil || names(m)[0] != "▸ alpha/" {
+	if m, cmd := send(m, leftClick(1, headerLines+1)); cmd != nil || names(m)[0] != "▸ alpha/" {
 		t.Error("a single click beside the marker toggled the folder")
 	}
 }
@@ -84,7 +84,7 @@ func TestMarkerClickWhileScrolledSideways(t *testing.T) {
 	m = press(press(m, "down"), "right")
 	m = press(press(m, "shift+right"), "down")
 	// The deepest folder's marker is at cell 4 of its Name text.
-	if m, cmd := send(m, leftClick(4-m.nameScroll, headerLines+2)); cmd == nil {
+	if m, cmd := send(m, leftClick(4-m.nameScroll, headerLines+3)); cmd == nil {
 		t.Errorf("click on the marker shown at %d did not toggle %v", 4-m.nameScroll, names(m))
 	}
 }
@@ -93,7 +93,7 @@ func TestDoubleClickToggles(t *testing.T) {
 	t.Parallel()
 	path, _ := fixture(t)
 	start := time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
-	alphaY, emptyY := headerLines, headerLines+1
+	alphaY, emptyY := headerLines+1, headerLines+2
 	type tap struct {
 		after time.Duration
 		y     int
@@ -134,13 +134,14 @@ func TestDoubleClickCollapses(t *testing.T) {
 	path, hasLink := fixture(t)
 	now := time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
 	m := withClock(press(open(t, path, width, 20), "right"), &now)
-	m = clicked(clicked(m, 5, headerLines), 5, headerLines)
+	m = clicked(clicked(m, 5, headerLines+1), 5, headerLines+1)
 	assertNames(t, m, topLevel(hasLink)...)
 }
 
 func TestWheelScrolls(t *testing.T) {
 	t.Parallel()
-	// 50 entries at height 12: 8 rows, so the last screenful starts at 42.
+	// .. and 50 entries at height 12: 8 rows, so the last screenful starts
+	// at 43.
 	m := loaded(t, width, 12, numbered(50)...)
 	m, _ = send(m, leftClick(5, headerLines+5))
 	m, _ = send(m, wheel(tea.MouseWheelDown, 0))
@@ -154,8 +155,8 @@ func TestWheelScrolls(t *testing.T) {
 	for range 20 {
 		m, _ = send(m, wheel(tea.MouseWheelDown, 0))
 	}
-	if m.offset != 42 || m.cursorIndex() != 42 {
-		t.Errorf("wheel to the end: offset %d, cursor %d; want 42, 42", m.offset, m.cursorIndex())
+	if m.offset != 43 || m.cursorIndex() != 43 {
+		t.Errorf("wheel to the end: offset %d, cursor %d; want 43, 43", m.offset, m.cursorIndex())
 	}
 	for range 20 {
 		m, _ = send(m, wheel(tea.MouseWheelUp, 0))
@@ -178,21 +179,21 @@ func TestClicksOutsideEntriesIgnored(t *testing.T) {
 		m    Model
 		x, y int
 	}{
-		{"path", listed, 3, 0},
+		{"path's total", listed, width - 1, 0},
 		{"header", listed, 3, 1},
 		{"rule", listed, 3, 2},
 		{"first border", listed, 29, headerLines},
 		{"second border", listed, 42, headerLines},
 		{"past the last row", listed, 3, headerLines + len(listed.list)},
 		{"footer", listed, 3, 19},
-		{"loading row", loading, 6, headerLines + 2},
+		{"loading row", loading, 6, headerLines + 3},
 	} {
 		next, cmd := send(tt.m, leftClick(tt.x, tt.y))
 		if cmd != nil || next.cursor != tt.m.cursor || !slices.Equal(names(next), names(tt.m)) {
 			t.Errorf("click on %s moved the cursor to %q or changed the view", tt.name, cursorName(next))
 		}
 	}
-	if next, _ := send(listed, leftClick(30, headerLines)); cursorName(next) != "alpha" {
+	if next, _ := send(listed, leftClick(30, headerLines+1)); cursorName(next) != "alpha" {
 		t.Errorf("click beside a border: cursor on %q; want alpha", cursorName(next))
 	}
 }
@@ -200,7 +201,7 @@ func TestClicksOutsideEntriesIgnored(t *testing.T) {
 // longNames is a model at width 60, where Name is 28 cells, whose widest
 // Name text is 52 cells.
 func longNames(t *testing.T) Model {
-	return detailed(t, width, 6, false,
+	return detailed(t, width, 7, false,
 		[]scan.Entry{{Name: strings.Repeat("a", 50)}, {Name: "short"}},
 		[]scan.Details{{Size: 1, Modified: modified}, {Size: 2, Modified: modified}})
 }

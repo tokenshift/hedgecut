@@ -4,7 +4,6 @@ Planned work that isn't specced yet. This is a list of intentions, not commitmen
 
 ## Next
 
-- **Root navigation.** Pick a folder to move the whole displayed tree to that as the root folder, or go up a folder from where you started.
 - **Comparison view.** Running `hedgecut` with more than one folder opens a pane per folder, each showing the same tree view as above. Entries with matching names line up side by side, with a blank row where an entry exists in one tree but not another. Expanding or collapsing a folder applies across all panes so rows stay lined up. At startup this matches by name only, with no file-by-file comparison.
 
 ## Later
@@ -23,6 +22,8 @@ Planned work that isn't specced yet. This is a list of intentions, not commitmen
 - **Add comparisons at runtime.** Add additional folders to be compared while `hedgecut` is running, rather than just at startup.
 
 ## Maybe
+
+- **Zoom.** Focus the view on one folder while the wider tree stays loaded and counted, so zooming back out is instant, unlike moving the root ([spec 0015](specs/0015-move-the-root/spec.md)), which discards everything outside the new root.
 
 - **Open in.** Open a selected file in a chosen application or in whatever the OS' default application is for that file type.
 - **Built-in text diffs.** Get an in-application diff between two files under comparison (if they're in a text-based format).

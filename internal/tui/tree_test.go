@@ -97,11 +97,16 @@ func press(m Model, k string) Model {
 }
 
 // names returns the Name cells of the rows on screen, without trailing
-// spaces, stopping at the first blank row.
+// spaces, stopping at the first blank row. The .. row, which root_test.go
+// checks, is left out.
 func names(m Model) []string {
 	lines := viewLines(m)
+	start := headerLines
+	if m.offset == 0 && len(m.list) > 0 && m.list[0].node == m.up {
+		start++
+	}
 	var cells []string
-	for _, line := range lines[headerLines : len(lines)-1] {
+	for _, line := range lines[start : len(lines)-1] {
 		cell := strings.TrimRight(strings.SplitN(line, " │ ", 2)[0], " ")
 		if cell == "" {
 			break
@@ -248,7 +253,7 @@ func TestExpandListsChildren(t *testing.T) {
 		{1, []string{"  ▸ beta/", "Folder", "2"}},
 		{2, []string{"    Zed.txt", "Document", "0 B", "2"}},
 	} {
-		line := lines[headerLines+tt.row]
+		line := lines[headerLines+1+tt.row]
 		for _, w := range tt.want {
 			if !strings.Contains(line, w) {
 				t.Errorf("row %q lacks %q", line, w)

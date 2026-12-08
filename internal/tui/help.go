@@ -44,6 +44,9 @@ var listHelp = []helpGroup{
 		{"Left", "collapse, or go up"},
 		{"Enter", "expand/collapse"},
 		{"Shift+Left/Right", "scroll names"},
+		{"]", "make folder the root"},
+		{"Backspace/[", "go up a folder"},
+		{"Enter on ..", "go up a folder"},
 	}},
 	{"Hidden entries", []helpEntry{
 		{".", "show/hide everywhere"},
@@ -65,6 +68,8 @@ var listHelp = []helpGroup{
 		{"click", "select"},
 		{"click ▸/▾", "expand/collapse"},
 		{"double-click", "expand/collapse"},
+		{"double-click ..", "go up a folder"},
+		{"click path", "go up to that folder"},
 		{"wheel", "scroll"},
 		{"Shift+wheel", "scroll names"},
 	}},

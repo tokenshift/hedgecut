@@ -109,7 +109,7 @@ func isBasic(c color.Color) bool {
 
 func TestHeadingStyles(t *testing.T) {
 	t.Parallel()
-	m := detailed(t, 100, 5, true, []scan.Entry{{Name: "a.txt"}}, []scan.Details{{Size: 1, Modified: modified, Created: created}})
+	m := detailed(t, 100, 6, true, []scan.Entry{{Name: "a.txt"}}, []scan.Details{{Size: 1, Modified: modified, Created: created}})
 	lines := rawLines(m)
 	if want := pathStyle.Render(root) + " — 0 B"; lines[0] != want {
 		t.Errorf("path line = %q; want %q", lines[0], want)
@@ -132,7 +132,7 @@ func TestHeadingStyles(t *testing.T) {
 		t.Errorf("footer = %q; want %q", lines[len(lines)-1], want)
 	}
 	scrolled := rawLines(loaded(t, width, 6, numbered(10)...))
-	if want := footerStyle.Render(footer(width, "↑0 ↓8")); scrolled[len(scrolled)-1] != want {
+	if want := footerStyle.Render(footer(width, "↑0 ↓9")); scrolled[len(scrolled)-1] != want {
 		t.Errorf("footer = %q; want %q", scrolled[len(scrolled)-1], want)
 	}
 	if !footerStyle.GetFaint() {

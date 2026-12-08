@@ -79,18 +79,29 @@ func (l *Links) add(id fileID, path string) bool {
 // Forget forgets the files counted at or beneath dir, so counting dir again
 // counts them as a first count would.
 func (l *Links) Forget(dir string) {
-	gone := make(map[int32]bool)
+	l.forget(func(path string) bool { return Within(path, dir) })
+}
+
+// Retain forgets the files counted outside dir, keeping those at or beneath
+// it.
+func (l *Links) Retain(dir string) {
+	l.forget(func(path string) bool { return !Within(path, dir) })
+}
+
+// forget forgets the files counted in the folders gone reports.
+func (l *Links) forget(gone func(path string) bool) {
+	forgotten := make(map[int32]bool)
 	for path, i := range l.folder {
-		if Within(path, dir) {
-			gone[i] = true
+		if gone(path) {
+			forgotten[i] = true
 			delete(l.folder, path)
 		}
 	}
-	if len(gone) == 0 {
+	if len(forgotten) == 0 {
 		return
 	}
 	for id, i := range l.ids {
-		if gone[i] {
+		if forgotten[i] {
 			delete(l.ids, id)
 		}
 	}
@@ -147,7 +158,8 @@ type frame struct {
 // sizes of visible folders are finished first.
 // Folders in done, finished by an earlier Count, aren't counted again; links
 // holds the hard-linked files they contain. A root that doesn't exist counts
-// as empty, not unread. Count calls report as it goes,
+// as empty, not unread, and one that can't be listed still includes the
+// folders in done directly beneath it. Count calls report as it goes,
 // at most every reportInterval, and once at the end. It returns early, with
 // stopped set, when ctx is cancelled.
 func Count(ctx context.Context, root string, done map[string]Size, links *Links, report func(Progress)) (stopped bool) {
@@ -168,6 +180,15 @@ func count(ctx context.Context, root string, done map[string]Size, links *Links,
 			}
 			return 1
 		})
+		// A root that can't be listed still holds the finished folders
+		// beneath it, such as the root a parent was moved up from.
+		if err != nil && len(stack) == 0 {
+			for p := range done {
+				if filepath.Dir(p) == path && p != path {
+					items = append(items, item{name: filepath.Base(p), dir: true, device: device})
+				}
+			}
+		}
 		f := &frame{path: path, device: device, items: items}
 		// A root that no longer exists is empty, as it is to its parent,
 		// where a fresh count wouldn't find it at all.

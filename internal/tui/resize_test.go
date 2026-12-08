@@ -249,8 +249,8 @@ func TestAllColumnsHidden(t *testing.T) {
 	if strings.Trim(lines[2], "─╫") != "" || ansi.StringWidth(lines[2]) != sortWidth {
 		t.Errorf("rule %q; want a full-width line", lines[2])
 	}
-	if !strings.HasPrefix(lines[3], "▸ Docs/") {
-		t.Errorf("first row %q; want Docs", lines[3])
+	if !strings.HasPrefix(lines[4], "▸ Docs/") {
+		t.Errorf("first row %q; want Docs", lines[4])
 	}
 }
 

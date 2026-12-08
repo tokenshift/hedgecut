@@ -78,6 +78,10 @@ type node struct {
 	stale, relisting bool
 	// removed reports that the entry was gone when its folder was relisted.
 	removed bool
+	// climbedFrom is the old root, for a folder made the root by moving up
+	// from it, until the folder is listed. It stays the folder's entry if the
+	// folder can't be read.
+	climbedFrom *node
 }
 
 // showsHidden reports whether hidden entries are shown in folder n, where
@@ -173,7 +177,10 @@ func flatten(rows []listRow, folder *node, shown, global bool, spinner string, o
 		return append(rows, listRow{placeholder: "Loading" + spinner, loading: true, depth: depth})
 	}
 	if folder.state == failed {
-		return append(rows, listRow{placeholder: "(cannot read: " + reason(folder.err) + ")", depth: depth})
+		rows = append(rows, listRow{placeholder: "(cannot read: " + reason(folder.err) + ")", depth: depth})
+		if len(folder.children) == 0 {
+			return rows
+		}
 	}
 	children := folder.children
 	if order != nil {
@@ -203,7 +210,7 @@ func flatten(rows []listRow, folder *node, shown, global bool, spinner string, o
 			rows = flatten(rows, child, child.own.resolve(shown), global, spinner, order)
 		}
 	}
-	if empty {
+	if empty && folder.state != failed {
 		rows = append(rows, listRow{placeholder: "(nothing to show)", depth: depth})
 	}
 	return rows
@@ -306,7 +313,7 @@ func (folder *node) setEntries(entries []scan.Entry) {
 	for _, child := range folder.children {
 		old[key{child.entry.Name, child.entry.IsDir}] = child
 	}
-	folder.state, folder.relisting, folder.err = ready, false, nil
+	folder.state, folder.relisting, folder.err, folder.climbedFrom = ready, false, nil, nil
 	folder.sorted, folder.detailed = nil, 0
 	folder.children = make([]*node, len(entries))
 	for i, e := range entries {

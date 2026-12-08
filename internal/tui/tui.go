@@ -46,6 +46,8 @@ const detailsChunk = 100
 type Model struct {
 	dir  *os.File
 	tree *node
+	// up is the .. row's node, standing for the root's parent.
+	up *node
 	// list is the tree's visible rows, rebuilt after every update.
 	list        []listRow
 	cursor      *node
@@ -114,6 +116,7 @@ func New(root string, dir *os.File) Model {
 	return Model{
 		dir:     dir,
 		tree:    &node{path: root, depth: -1, entry: scan.Entry{IsDir: true}, expanded: true, state: loading},
+		up:      &node{entry: scan.Entry{Name: upName}},
 		now:     time.Now,
 		sizes:   make(map[string]scan.Size),
 		stale:   make(map[string]scan.Size),
@@ -152,7 +155,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 	case loadedMsg:
 		folder := msg.folder
-		if folder.gen != msg.gen || folder.state != loading && !folder.relisting {
+		if folder.gen != msg.gen || folder.state != loading && !folder.relisting || !m.attached(folder) {
 			break
 		}
 		first := folder == m.tree && m.counting == notCounting
@@ -163,6 +166,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case msg.err != nil:
 			folder.state, folder.err, folder.relisting = failed, msg.err, false
 			folder.children, folder.sorted, folder.detailed = nil, nil, 0
+			if old := folder.climbedFrom; old != nil {
+				folder.children = []*node{old}
+				cmd = lookUpDetails(folder)
+			}
 		default:
 			folder.setEntries(msg.entries)
 			cmd = tea.Batch(lookUpDetails(folder), relistStale(folder))
@@ -179,7 +186,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.ticking = false
 	case detailsMsg:
 		folder := msg.folder
-		if folder.gen != msg.gen || folder.state != ready {
+		if folder.gen != msg.gen || folder.state != ready && folder.state != failed || !m.attached(folder) {
 			break
 		}
 		for i := range msg.details {
@@ -201,11 +208,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case ".":
 			m.toggleHiddenEverywhere()
 		case ">":
-			m.hiddenTarget().toggleHidden(m.showHidden)
+			m.toggleHiddenInFolder()
 		case "esc":
 			cmd = m.toggleCounting()
 		case "r", "R":
 			cmd = m.refreshFolder(msg.String() == "R")
+		case "]":
+			cmd = m.focus()
+		case "[", "backspace":
+			cmd = m.climb()
 		default:
 			if !m.sortByKey(msg.String()) {
 				cmd = m.press(msg.String())
@@ -228,7 +239,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case onIndicator && msg.Button == tea.MouseLeft:
 			m.toggleHiddenEverywhere()
 		case onIndicator && msg.Button == tea.MouseRight:
-			m.hiddenTarget().toggleHidden(m.showHidden)
+			m.toggleHiddenInFolder()
 		case msg.Button == tea.MouseLeft:
 			cmd = m.click(msg.X, msg.Y)
 		}
@@ -264,9 +275,20 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *Model) press(key string) tea.Cmd {
 	i := m.cursorIndex()
 	if i < 0 {
-		return nil
+		// With no entry to start from, the cursor can still move to the ..
+		// row.
+		if m.cursor != nil || len(m.list) == 0 {
+			return nil
+		}
+		i = 0
 	}
 	n := m.cursor
+	switch key {
+	case "right", "left", "enter":
+		if n == nil {
+			return nil
+		}
+	}
 	switch key {
 	case "up":
 		m.moveTo(m.entryFrom(i-1, -1))
@@ -291,11 +313,11 @@ func (m *Model) press(key string) tea.Cmd {
 		switch {
 		case n.expanded:
 			collapse(n)
-		case n.parent != m.tree:
+		case n.parent != nil && n.parent != m.tree:
 			m.cursor = n.parent
 		}
 	case "enter":
-		return toggle(n)
+		return m.activate(n)
 	case "shift+right":
 		m.nameScroll += nameScrollStep
 	case "shift+left":
@@ -308,6 +330,9 @@ func (m *Model) press(key string) tea.Cmd {
 // there, and on a folder's marker, or as the second click of a double-click,
 // it also expands or collapses the folder.
 func (m *Model) click(x, y int) tea.Cmd {
+	if y == 0 {
+		return m.clickPath(x)
+	}
 	i := m.offset + y - headerLines
 	if c, offset, ok := m.borderAt(x); ok && y >= 1 && y-headerLines < m.rows() && i < len(m.list) {
 		if c.doubled && m.clickDoubledBorder(c) {
@@ -334,7 +359,7 @@ func (m *Model) click(x, y int) tea.Cmd {
 	now := m.now()
 	if m.lastClick.node == n && now.Sub(m.lastClick.at) <= doubleClickInterval {
 		m.lastClick = click{}
-		return toggle(n)
+		return m.activate(n)
 	}
 	m.lastClick = click{node: n, at: now}
 	return nil
@@ -383,7 +408,12 @@ func (m *Model) refresh(wheeled bool) {
 		m.help = m.helpContent()
 	}
 	old, oldCursor, screenRow := m.list, m.cursor, m.cursorIndex()-m.offset
-	m.list = flatten(nil, m.tree, m.tree.showsHidden(m.showHidden), m.showHidden, m.spinner(), m.sortOrder())
+	m.list = nil
+	if !m.atTop() {
+		m.list = []listRow{{node: m.up}}
+	}
+	first := len(m.list)
+	m.list = flatten(m.list, m.tree, m.tree.showsHidden(m.showHidden), m.showHidden, m.spinner(), m.sortOrder())
 	if i := m.cursorIndex(); !wheeled && i >= 0 && m.cursor == oldCursor {
 		m.offset = i - screenRow
 	}
@@ -391,7 +421,7 @@ func (m *Model) refresh(wheeled bool) {
 		m.cursor = m.listedNear(old)
 	}
 	if m.cursor == nil {
-		m.cursor = m.list[0].node
+		m.moveTo(m.entryFrom(first, 1))
 	}
 	rows := m.rows()
 	m.offset = max(0, min(m.offset, len(m.list)-rows))
@@ -483,6 +513,9 @@ func (m *Model) refreshFolder(everything bool) tea.Cmd {
 	if !everything {
 		folder = m.hiddenTarget()
 	}
+	if folder == nil {
+		return nil
+	}
 	markStale(folder)
 	var cmd tea.Cmd
 	if folder.expanded {
@@ -498,12 +531,23 @@ func (m *Model) toggleHiddenEverywhere() {
 	m.tree.clearHidden()
 }
 
+// toggleHiddenInFolder flips whether hidden entries are shown in the folder
+// the per-folder hidden toggle applies to, if any.
+func (m *Model) toggleHiddenInFolder() {
+	if folder := m.hiddenTarget(); folder != nil {
+		folder.toggleHidden(m.showHidden)
+	}
+}
+
 // hiddenTarget returns the folder the per-folder hidden toggle applies to:
-// the cursor's folder, or the folder containing the cursor's entry.
+// the cursor's folder, or the folder containing the cursor's entry. It
+// returns nil on the .. row.
 func (m Model) hiddenTarget() *node {
 	switch {
 	case m.cursor == nil:
 		return m.tree
+	case m.cursor == m.up:
+		return nil
 	case m.cursor.entry.IsDir:
 		return m.cursor
 	}
@@ -647,21 +691,27 @@ func (m Model) View() tea.View {
 // its symbol, if it has its own hidden-entries setting; a long path is cut to
 // keep both on screen.
 func (m Model) pathLine() string {
-	tail := m.tree.symbol(m.showHidden)
+	path, tail := m.pathParts()
+	return pathStyle.Render(path) + tail
+}
+
+// pathParts returns the path line's root path, cut to fit, and what follows
+// it.
+func (m Model) pathParts() (path, tail string) {
+	tail = m.tree.symbol(m.showHidden)
 	if m.tree.relisting {
 		tail = m.spinner() + tail
 	}
 	if cell := m.sizeCell(m.tree.path); cell != "" {
 		tail = " — " + cell + tail
 	}
-	path := ansi.Truncate(displayName(m.tree.path), max(0, m.width-ansi.StringWidth(tail)), ellipsis)
-	return pathStyle.Render(path) + tail
+	return ansi.Truncate(displayName(m.tree.path), max(0, m.width-ansi.StringWidth(tail)), ellipsis), tail
 }
 
 // tableRow renders r's Name cell and, for an entry, its cells in columns.
 func (m Model) tableRow(r listRow, nameWidth int, columns []column) string {
 	cells := make([]string, len(columns))
-	if r.node != nil {
+	if r.node != nil && r.node != m.up {
 		for j, c := range columns {
 			if c.placeholder {
 				continue
