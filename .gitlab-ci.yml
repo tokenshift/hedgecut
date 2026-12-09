@@ -32,6 +32,33 @@ changelog:
         exit 1
       fi
 
+# Writes dist/THIRD_PARTY_NOTICES.txt: the license of Go (whose runtime and
+# standard library are compiled in) and of every module linked into hedgecut
+# for any release target, which their licenses require to accompany the
+# binaries. Fails if a module has no license file at its root.
+.third-party-notices:
+  script:
+    - |
+      mkdir -p dist
+      modules=$(for target in $RELEASE_TARGETS; do
+        GOOS=${target%/*} GOARCH=${target#*/} go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}}@{{.Version}} {{.Dir}}{{end}}{{end}}' ./cmd/hedgecut
+      done | sort -u)
+      {
+        printf 'Hedgecut includes the following software, under these licenses.\n\n\n%s\n\n' "Go $(go env GOVERSION)"
+        cat "$(go env GOROOT)/LICENSE"
+        while read -r module dir; do
+          licenses=$(find "$dir" -maxdepth 1 -type f \( -iname 'LICENSE*' -o -iname 'LICENCE*' -o -iname 'COPYING*' \) | sort)
+          if [ -z "$licenses" ]; then
+            echo "No license file found for $module in $dir" >&2
+            exit 1
+          fi
+          printf '\n\n%s\n\n' "$module"
+          for license in $licenses; do cat "$license"; done
+        done <<EOF
+      $modules
+      EOF
+      } > dist/THIRD_PARTY_NOTICES.txt
+
 # Building every target is slow, and test already builds for linux/amd64, so
 # the full set runs only on release merge requests (to catch a broken target
 # before publish-release tags) and on demand from any other merge request.
@@ -49,6 +76,7 @@ cross-build:
       for target in $RELEASE_TARGETS; do
         GOOS=${target%/*} GOARCH=${target#*/} go build -o /dev/null ./cmd/hedgecut
       done
+    - !reference [.third-party-notices, script]
 
 # Releasing takes two steps, so the release can be reviewed before it's
 # published:
@@ -59,7 +87,8 @@ cross-build:
 #    branch and opens a merge request for it.
 # 2. publish-release: runs on its own when that merge request is merged. It
 #    tags the merged commit on main v$VERSION, builds hedgecut for every target
-#    from the tag, and publishes a GitLab release with the binaries attached.
+#    from the tag, and publishes a GitLab release with the binaries and their
+#    third-party license notices attached.
 #
 # release-complete fails a release merge request if fragments merged since it
 # was prepared would be missing from its changelog. It only sees them if the
@@ -138,6 +167,7 @@ publish-release:
         [ "$os" = windows ] && ext=.exe
         CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -o "dist/hedgecut-v$VERSION-$os-$arch$ext" ./cmd/hedgecut
       done
+    - !reference [.third-party-notices, script]
     - git push "https://release:${RELEASE_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git" "refs/tags/v$VERSION"
     - |
       curl --fail-with-body --request POST \
