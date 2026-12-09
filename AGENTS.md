@@ -45,7 +45,7 @@ Never edit `CHANGELOG.md`, and don't batch fragments, except as part of a releas
 Follow [Versioning](CONSTITUTION.md#versioning) in the constitution. A release takes two steps, both run by CI ([`.gitlab-ci.yml`](.gitlab-ci.yml)), so the release can be reviewed before it's published:
 
 1. **Prepare.** The manual `prepare-release` job, run from a `main` pipeline with `VERSION` set (e.g. `0.1.0`, no leading `v`), batches the changelog fragments into `CHANGELOG.md` and `.changes/<version>.md` on a `release/v<version>` branch and opens a merge request titled `Release v<version>`.
-2. **Publish.** Merging that merge request runs `publish-release`, which tags the merged commit `v<version>`, builds `hedgecut` for every target from the tag, and publishes a GitLab release with the binaries attached.
+2. **Publish.** Merging that merge request runs `publish-release`, which tags the merged commit `v<version>`, builds `hedgecut` for every target from the tag, and publishes a GitLab release with the binaries and their third-party license notices (`THIRD_PARTY_NOTICES.txt`) attached.
 
 Only start either step when a human asks (agents: through the `/release` skills). Pick the version by the constitution's rules from the unreleased fragments: while below 1.0.0, MINOR for anything that adds or breaks behavior and PATCH for fixes only. Confirm it with the user, since the tag is permanent.
 
@@ -76,7 +76,7 @@ glab mr merge <mr> --sha <reviewed commit> --yes
 glab ci trace publish-release -b main
 ```
 
-Never pass `--skip-ci`: it skips `publish-release`. Report the tag, the release page, and its six binaries.
+Never pass `--skip-ci`: it skips `publish-release`. Report the tag, the release page, its six binaries, and `THIRD_PARTY_NOTICES.txt`.
 
 ### Humans
 
@@ -89,7 +89,7 @@ Never pass `--skip-ci`: it skips `publish-release`. Report the tag, the release 
 * **`prepare-release` fails:** fix the cause and rerun it. If it already pushed `release/v<version>`, delete that branch (and close its merge request) first.
 * **`release-complete` fails:** fragments were merged after the release was prepared. Close the merge request, delete its branch, and prepare again.
 * **`publish-release` fails before pushing the tag:** nothing was published. Fix the cause and retry the job.
-* **`publish-release` fails after pushing the tag:** don't retry the whole job, and don't move or delete the tag. Finish by hand from a checkout of the tag: create the release if it's missing (`glab release create v<version> --notes-file .changes/<version>.md`), then build each missing binary as the job does (`CGO_ENABLED=0 GOOS=<os> GOARCH=<arch> go build -trimpath -o hedgecut-v<version>-<os>-<arch>[.exe] ./cmd/hedgecut`) and upload it (`glab release upload v<version> <file>`).
+* **`publish-release` fails after pushing the tag:** don't retry the whole job, and don't move or delete the tag. Finish by hand from a checkout of the tag: create the release if it's missing (`glab release create v<version> --notes-file .changes/<version>.md`), then build each missing binary as the job does (`CGO_ENABLED=0 GOOS=<os> GOARCH=<arch> go build -trimpath -o hedgecut-v<version>-<os>-<arch>[.exe] ./cmd/hedgecut`) and upload it (`glab release upload v<version> <file>`). If `THIRD_PARTY_NOTICES.txt` is missing, generate it with the script in the `.third-party-notices` job of `.gitlab-ci.yml` and upload it the same way.
 
 ## Writing code
 
