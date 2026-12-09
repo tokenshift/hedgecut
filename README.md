@@ -32,3 +32,7 @@ Entries are listed folders first, by name, until you choose a sort. Press a numb
 Drag a column's left border, on any row, to resize that column; Name takes up whatever width is left. Drag it all the way to the column's right edge to hide the column. A `║` border marks where hidden columns are: drag it to resize the column after it, drag from just left of it to show the hidden columns again, or double-click it to show the first of them at once. From the keyboard, press `c` for column mode: Left/Right choose a column (hidden ones show as `·`), `+` and `-` widen and narrow it (narrowing past the minimum hides it, and widening a hidden column shows it), Space hides or shows it, `s` sorts by it (as its number key does), `r` restores every column's default width and shows them all, and Esc, Enter, or `c` leaves column mode. Columns you hide stay hidden until you show them; on a narrow terminal, other columns are still hidden as needed to fit.
 
 While Hedgecut is running it receives mouse clicks, so to select text with your terminal's own selection, hold Shift while dragging; some terminals use another key, such as Option in iTerm2.
+
+## License
+
+Hedgecut is released under the [MIT License](LICENSE).
