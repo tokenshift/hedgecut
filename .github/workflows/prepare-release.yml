@@ -1,0 +1,78 @@
+name: Prepare release
+
+# Batches the changelog fragments for a release onto release/v<version> and
+# opens a pull request for review. Merging it runs publish-release.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, without a leading v (e.g. 0.3.0 or 0.3.0-rc.1)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: prepare-release
+
+jobs:
+  prepare-release:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check inputs
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "Run prepare-release from main, not $GITHUB_REF."
+            exit 1
+          fi
+          if ! printf '%s\n' "$VERSION" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'; then
+            echo "The version must be MAJOR.MINOR.PATCH with an optional pre-release suffix and no leading v; got '$VERSION'."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27"
+      - name: Check there's something new to release
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null; then
+            echo "Tag v$VERSION already exists."
+            exit 1
+          fi
+          if git ls-remote --exit-code --heads origin "refs/heads/release/v$VERSION" >/dev/null; then
+            echo "Branch release/v$VERSION already exists. Close its pull request and delete it to prepare again."
+            exit 1
+          fi
+          if ! ls .changes/unreleased/*.yaml >/dev/null 2>&1; then
+            echo "There are no changelog fragments in .changes/unreleased/, so there's nothing to release."
+            exit 1
+          fi
+      # A pre-release keeps the fragments so the final release lists them too;
+      # the final release then drops the pre-release notes.
+      - name: Batch the changelog
+        run: |
+          case $VERSION in
+            *-*) go tool changie batch "$VERSION" --keep ;;
+            *) go tool changie batch "$VERSION" --remove-prereleases ;;
+          esac
+          go tool changie merge
+      - name: Push the release branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "release/v$VERSION"
+          git add -A CHANGELOG.md .changes
+          git commit -m "Release v$VERSION"
+          git push origin "release/v$VERSION"
+      - name: Open the pull request
+        run: |
+          gh pr create --base main --head "release/v$VERSION" \
+            --title "Release v$VERSION" --label no-changelog \
+            --body-file ".changes/$VERSION.md"
+          gh workflow run ci.yml --ref "release/v$VERSION"

@@ -1,0 +1,70 @@
+name: Publish release
+
+# Runs when a release pull request from prepare-release is merged: tags the
+# merged commit, builds the binaries from it, and publishes a GitHub release.
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".changes/*.md"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-release
+  cancel-in-progress: false
+
+jobs:
+  publish-release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Find the release
+        id: release
+        run: |
+          notes=$(git diff --no-renames --name-only --diff-filter=A HEAD^1 HEAD -- '.changes/*.md')
+          if [ -z "$notes" ]; then
+            echo "This push adds no release notes, so there's nothing to publish."
+            exit 0
+          fi
+          version=$(basename "$notes" .md)
+          case $version in
+            *-*) ;;
+            *)
+              if ls .changes/unreleased/*.yaml >/dev/null 2>&1; then
+                echo "Unreleased changelog fragments remain, so v$version would contain changes its changelog doesn't list. Not tagging; see release-complete."
+                exit 1
+              fi
+              ;;
+          esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v7
+        if: steps.release.outputs.version
+        with:
+          go-version: "1.27"
+      # The tag is made locally first so Go stamps the binaries with its
+      # version, and pushed only once they've built.
+      - name: Build
+        if: steps.release.outputs.version
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "v$VERSION" -m "v$VERSION"
+          scripts/build-release.sh "$RUNNER_TEMP/dist" "v$VERSION"
+      - name: Publish
+        if: steps.release.outputs.version
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          git push origin "refs/tags/v$VERSION"
+          set --
+          case $VERSION in *-*) set -- --prerelease ;; esac
+          gh release create "v$VERSION" "$RUNNER_TEMP"/dist/* \
+            --verify-tag --title "v$VERSION" --notes-file ".changes/$VERSION.md" "$@"

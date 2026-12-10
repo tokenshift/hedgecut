@@ -4,6 +4,9 @@ on:
   pull_request:
   push:
     branches: [main]
+  # The prepare-release workflow starts CI on the release branch itself:
+  # pull requests opened with GITHUB_TOKEN don't trigger pull_request runs.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -35,18 +38,28 @@ jobs:
       - run: golangci-lint run ./...
 
   # test only builds for linux/amd64; this catches a change that breaks
-  # another release target.
+  # another release target, or adds a dependency with no license file.
   cross-build:
     runs-on: ubuntu-latest
-    env:
-      CGO_ENABLED: "0"
-      TARGETS: linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version: "1.27"
+      - run: scripts/build-release.sh "$RUNNER_TEMP/dist" check
+
+  # Fails a final release's pull request if fragments merged since it was
+  # prepared would be missing from its changelog. On pull_request runs the
+  # checkout is the pull request merged into the current main, so this catches
+  # them even before the branch is updated. Pre-releases keep the fragments on
+  # purpose, so they skip it.
+  release-complete:
+    if: startsWith(github.head_ref || github.ref_name, 'release/v') && !contains(github.head_ref || github.ref_name, '-')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
       - run: |
-          for target in $TARGETS; do
-            GOOS=${target%/*} GOARCH=${target#*/} go build -o /dev/null ./cmd/hedgecut
-          done
+          if ls .changes/unreleased/*.yaml >/dev/null 2>&1; then
+            echo "Changelog fragments were merged to main after this release was prepared. Close this pull request, delete its branch, and run prepare-release again."
+            exit 1
+          fi
