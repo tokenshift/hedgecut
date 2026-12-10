@@ -13,7 +13,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"gitlab.com/tokenshift/hedgecut/internal/scan"
+	"github.com/tokenshift/hedgecut/internal/scan"
 )
 
 // refreshFixture returns a folder holding:

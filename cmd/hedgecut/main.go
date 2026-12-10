@@ -18,7 +18,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/term"
 
-	"gitlab.com/tokenshift/hedgecut/internal/tui"
+	"github.com/tokenshift/hedgecut/internal/tui"
 )
 
 const usage = `hedgecut: browse, size, and compare directory trees in the terminal.

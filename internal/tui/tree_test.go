@@ -12,7 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"gitlab.com/tokenshift/hedgecut/internal/scan"
+	"github.com/tokenshift/hedgecut/internal/scan"
 )
 
 // fixture creates this tree in a temporary folder and returns its path, and

@@ -1,4 +1,4 @@
-module gitlab.com/tokenshift/hedgecut
+module github.com/tokenshift/hedgecut
 
 go 1.27.4
 
