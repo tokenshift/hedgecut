@@ -34,13 +34,15 @@ Follow [Changelog](CONSTITUTION.md#changelog) in the constitution. For each user
 changie new --kind <Kind> --body "<one-line entry>"
 ```
 
-`<Kind>` is one of `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, or `Security`. Add one fragment per distinct change; edit or delete the generated files in `.changes/unreleased/` while the branch is open. If a merge request changes nothing user-visible, ask the user to apply the `no-changelog` label instead (and rerun the pipeline, since labelling doesn't start one).
+`<Kind>` is one of `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, or `Security`. Add one fragment per distinct change; edit or delete the generated files in `.changes/unreleased/` while the branch is open. If a pull request changes nothing user-visible, ask the user to apply the `no-changelog` label instead; labelling reruns the changelog check.
 
 Run Changie as `changie` if it's installed on the system; otherwise run it as `go tool changie` (it's pinned as a tool in `go.mod`); if neither works, ask the user what to do.
 
 Never edit `CHANGELOG.md`, and don't batch fragments, except as part of a release (see [Releasing](#releasing)).
 
 ## Releasing
+
+**Releasing is unavailable while Hedgecut moves to GitHub.** The steps below still describe the GitLab jobs in `.gitlab-ci.yml`, which don't run on GitHub. Don't start a release until they've moved to GitHub Actions.
 
 Follow [Versioning](CONSTITUTION.md#versioning) in the constitution. A release takes two steps, both run by CI ([`.gitlab-ci.yml`](.gitlab-ci.yml)), so the release can be reviewed before it's published:
 
@@ -123,7 +125,7 @@ Don't add top-level directories ahead of need; when you add one, use the convent
 
 ## Build, test, and lint
 
-Run these before reporting work as done; CI ([`.gitlab-ci.yml`](.gitlab-ci.yml)) runs the same checks. It builds `cmd/hedgecut` with `CGO_ENABLED=0` for every target OS and architecture only on release merge requests; on other merge requests that `cross-build` job is manual, so run it from the pipeline page when a change might break a target (e.g. OS-specific code). Validate changes to `.gitlab-ci.yml` with `glab ci lint`.
+Run these before reporting work as done; CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same checks on every pull request, and also builds `cmd/hedgecut` with `CGO_ENABLED=0` for every target OS and architecture. Validate changes to `.github/workflows/` with [`actionlint`](https://github.com/rhysd/actionlint).
 
 <!-- Keep this list identical to what CI runs. -->
 

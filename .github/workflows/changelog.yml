@@ -1,0 +1,26 @@
+name: Changelog
+
+# Separate from CI so that adding or removing the no-changelog label reruns
+# only this check.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  changelog:
+    if: ${{ !contains(github.event.pull_request.labels.*.name, 'no-changelog') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      # HEAD is the pull request merged into the base branch, so HEAD^1 is the
+      # base branch and the diff is the pull request's change.
+      - run: |
+          if [ -z "$(git diff --name-only --diff-filter=A HEAD^1 HEAD -- '.changes/unreleased/*.yaml')" ]; then
+            echo "No changelog fragment added. Add one with changie (see AGENTS.md), or apply the no-changelog label if nothing user-visible changed."
+            exit 1
+          fi
