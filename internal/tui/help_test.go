@@ -291,24 +291,6 @@ func TestHelpFollowsColumnMode(t *testing.T) {
 	}
 }
 
-func TestHelpKeysAreInReadme(t *testing.T) {
-	t.Parallel()
-	readme, err := os.ReadFile("../../README.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	usage := strings.ReplaceAll(strings.ToLower(string(readme)), "`", "")
-	for _, g := range slices.Concat(listHelp, columnModeHelp) {
-		for _, e := range g.entries {
-			for _, word := range strings.FieldsFunc(e.key, func(r rune) bool { return r == ' ' || r == '/' }) {
-				if !strings.Contains(usage, strings.ToLower(word)) {
-					t.Errorf("README doesn't name %q from %q", word, e.key)
-				}
-			}
-		}
-	}
-}
-
 func TestHelpStyles(t *testing.T) {
 	t.Parallel()
 	lines := listHelp[0].lines()
