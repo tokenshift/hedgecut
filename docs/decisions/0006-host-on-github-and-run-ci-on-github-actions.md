@@ -1,6 +1,6 @@
 # 0006. Host on GitHub and run CI on GitHub Actions
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-10)
 
 ## Context
 
