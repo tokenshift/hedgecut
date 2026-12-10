@@ -84,7 +84,7 @@ New tests in `internal/tui/spinner_test.go`, by criterion:
 - **Responsive:** with ticking under way, the key and mouse sequences from the spec 0008 responsiveness test give the same results with `frameMsg`s interleaved, and a `frameMsg` never moves the cursor, offset, or name scroll.
 - **Narrow terminal:** at small widths (e.g. 20×5), every line of the view is at most the terminal width in every frame, and the line count equals the height.
 - **Earlier specs still hold:** the full existing suite passes, with only the expectations listed above changed.
-- **README:** reviewed in the merge request (as for earlier specs' README criteria).
+- **README:** reviewed in the pull request (as for earlier specs' README criteria).
 
 ## Risks
 

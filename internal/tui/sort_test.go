@@ -10,7 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"gitlab.com/tokenshift/hedgecut/internal/scan"
+	"github.com/tokenshift/hedgecut/internal/scan"
 )
 
 // sortWidth fits every column, numbered 1 Name, 2 Type, 3 Size, 4 Created,

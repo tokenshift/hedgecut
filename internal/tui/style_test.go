@@ -13,7 +13,7 @@ import (
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 
-	"gitlab.com/tokenshift/hedgecut/internal/scan"
+	"github.com/tokenshift/hedgecut/internal/scan"
 )
 
 // positions returns the display columns at which line has r.

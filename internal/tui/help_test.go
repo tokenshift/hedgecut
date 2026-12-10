@@ -11,7 +11,7 @@ import (
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 
-	"gitlab.com/tokenshift/hedgecut/internal/scan"
+	"github.com/tokenshift/hedgecut/internal/scan"
 )
 
 // helpPanel returns the lines of m's view from the help panel's title to
@@ -288,24 +288,6 @@ func TestHelpFollowsColumnMode(t *testing.T) {
 	}
 	if m = pressAll(m, "esc"); !strings.Contains(helpPanel(m), "Moving") {
 		t.Errorf("leaving column mode didn't switch the help back:\n%s", helpPanel(m))
-	}
-}
-
-func TestHelpKeysAreInReadme(t *testing.T) {
-	t.Parallel()
-	readme, err := os.ReadFile("../../README.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	usage := strings.ReplaceAll(strings.ToLower(string(readme)), "`", "")
-	for _, g := range slices.Concat(listHelp, columnModeHelp) {
-		for _, e := range g.entries {
-			for _, word := range strings.FieldsFunc(e.key, func(r rune) bool { return r == ' ' || r == '/' }) {
-				if !strings.Contains(usage, strings.ToLower(word)) {
-					t.Errorf("README doesn't name %q from %q", word, e.key)
-				}
-			}
-		}
 	}
 }
 

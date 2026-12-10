@@ -9,7 +9,7 @@ Hedgecut is in early development: it can browse a folder tree with each entry's 
 With [Go](https://go.dev/dl/) installed, run:
 
 ```sh
-go install gitlab.com/tokenshift/hedgecut/cmd/hedgecut@latest
+go install github.com/tokenshift/hedgecut/cmd/hedgecut@latest
 ```
 
 This puts `hedgecut` in `$(go env GOPATH)/bin`, which needs to be on your `PATH`.
