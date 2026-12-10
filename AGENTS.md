@@ -42,56 +42,59 @@ Never edit `CHANGELOG.md`, and don't batch fragments, except as part of a releas
 
 ## Releasing
 
-**Releasing is unavailable while Hedgecut moves to GitHub.** The steps below still describe the GitLab jobs in `.gitlab-ci.yml`, which don't run on GitHub. Don't start a release until they've moved to GitHub Actions.
+Follow [Versioning](CONSTITUTION.md#versioning) in the constitution. A release takes two steps, both run by GitHub Actions, so the release can be reviewed before it's published:
 
-Follow [Versioning](CONSTITUTION.md#versioning) in the constitution. A release takes two steps, both run by CI ([`.gitlab-ci.yml`](.gitlab-ci.yml)), so the release can be reviewed before it's published:
-
-1. **Prepare.** The manual `prepare-release` job, run from a `main` pipeline with `VERSION` set (e.g. `0.1.0`, no leading `v`), batches the changelog fragments into `CHANGELOG.md` and `.changes/<version>.md` on a `release/v<version>` branch and opens a merge request titled `Release v<version>`.
-2. **Publish.** Merging that merge request runs `publish-release`, which tags the merged commit `v<version>`, builds `hedgecut` for every target from the tag, and publishes a GitLab release with the binaries and their third-party license notices (`THIRD_PARTY_NOTICES.txt`) attached.
+1. **Prepare.** The [`prepare-release`](.github/workflows/prepare-release.yml) workflow, run by hand from `main` with a `version` (e.g. `0.3.0`, no leading `v`), batches the changelog fragments into `CHANGELOG.md` and `.changes/<version>.md` on a `release/v<version>` branch, opens a pull request titled `Release v<version>`, and starts CI on it.
+2. **Publish.** Merging that pull request runs [`publish-release`](.github/workflows/publish-release.yml), which tags the merged commit `v<version>`, builds `hedgecut` for every target from it, and publishes a GitHub release with the binaries and their third-party license notices (`THIRD_PARTY_NOTICES.txt`) attached.
 
 Only start either step when a human asks (agents: through the `/release` skills). Pick the version by the constitution's rules from the unreleased fragments: while below 1.0.0, MINOR for anything that adds or breaks behavior and PATCH for fixes only. Confirm it with the user, since the tag is permanent.
 
-Both jobs need the `RELEASE_TOKEN` CI/CD variable (a project access token with the Maintainer role and the `api` and `write_repository` scopes). The release merge request can only be merged when it's up to date with `main` and its pipeline passes; `release-complete` fails it if fragments were merged to `main` after it was prepared.
+A version with a pre-release suffix (e.g. `0.3.0-rc.1`) is published as a GitHub pre-release. It keeps the fragments, so the final release lists them too, and the final release removes the pre-release sections from `CHANGELOG.md`.
+
+Merge a release pull request only when its checks have passed and it's up to date with `main`, and always with a merge commit: a rebase merge can hide the release notes from `publish-release`. `release-complete` fails a final release's pull request if fragments were merged to `main` after it was prepared.
+
+The workflows use the built-in `GITHUB_TOKEN`; there's no secret to set up. The repository needs **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** turned on, or `prepare-release` can't open the pull request.
 
 ### Agents
 
-Use [`glab`](https://gitlab.com/gitlab-org/cli).
+Use [`gh`](https://cli.github.com/).
 
 **Prepare:**
 
 ```sh
 git fetch origin
 git status                                   # must be clean
-ls .changes/unreleased/                      # must contain fragments
-glab ci run -b main --variables VERSION:<version>
-glab ci trigger prepare-release -p <pipeline id from the previous command>
-glab ci trace prepare-release -p <pipeline id>
-glab mr list --source-branch release/v<version>
+git ls-tree --name-only origin/main .changes/unreleased/   # must list fragments
+gh workflow run prepare-release.yml --ref main -f version=<version>
+gh run list --workflow prepare-release.yml --limit 1       # get the run id
+gh run watch <run id> --exit-status
+gh pr list --head release/v<version>
 ```
 
-Report the merge request link and its changelog for review.
+Report the pull request link and its changelog for review.
 
-**Publish:** check the release merge request with `glab mr view <mr>` (approved if required, pipeline passed, mergeable), confirm with the user, then merge it pinned to the reviewed commit:
+**Publish:** check the release pull request with `gh pr view <pr>` and `gh pr checks <pr>` (every check passed, up to date with `main`, mergeable), confirm with the user, then merge it with a merge commit, pinned to the reviewed commit:
 
 ```sh
-glab mr merge <mr> --sha <reviewed commit> --yes
-glab ci trace publish-release -b main
+gh pr merge <pr> --merge --match-head-commit <reviewed commit>
+gh run list --workflow publish-release.yml --limit 1       # get the run id
+gh run watch <run id> --exit-status
 ```
 
-Never pass `--skip-ci`: it skips `publish-release`. Report the tag, the release page, its six binaries, and `THIRD_PARTY_NOTICES.txt`.
+Report the tag, the release page, its six binaries, and `THIRD_PARTY_NOTICES.txt`.
 
 ### Humans
 
-**Prepare:** in GitLab, open the latest pipeline for `main` (Build → Pipelines), click `prepare-release`, add the variable `VERSION` = `<version>`, and run it. Review the merge request it opens; to change the changelog, edit `CHANGELOG.md` and `.changes/<version>.md` on the `release/v<version>` branch.
+**Prepare:** in GitHub, open **Actions → Prepare release → Run workflow**, keep the branch `main`, enter the version, and run it. Review the pull request it opens; to change the changelog, edit `CHANGELOG.md` and `.changes/<version>.md` on the `release/v<version>` branch.
 
-**Publish:** merge the release merge request, without skipping CI. Watch the `publish-release` job in the resulting `main` pipeline; the release appears under Deploy → Releases.
+**Publish:** merge the release pull request with **Create a merge commit**. Watch the **Publish release** run in **Actions**; the release appears under **Releases**.
 
 ### When something fails
 
-* **`prepare-release` fails:** fix the cause and rerun it. If it already pushed `release/v<version>`, delete that branch (and close its merge request) first.
-* **`release-complete` fails:** fragments were merged after the release was prepared. Close the merge request, delete its branch, and prepare again.
-* **`publish-release` fails before pushing the tag:** nothing was published. Fix the cause and retry the job.
-* **`publish-release` fails after pushing the tag:** don't retry the whole job, and don't move or delete the tag. Finish by hand from a checkout of the tag: create the release if it's missing (`glab release create v<version> --notes-file .changes/<version>.md`), then build each missing binary as the job does (`CGO_ENABLED=0 GOOS=<os> GOARCH=<arch> go build -trimpath -o hedgecut-v<version>-<os>-<arch>[.exe] ./cmd/hedgecut`) and upload it (`glab release upload v<version> <file>`). If `THIRD_PARTY_NOTICES.txt` is missing, generate it with the script in the `.third-party-notices` job of `.gitlab-ci.yml` and upload it the same way.
+* **`prepare-release` fails:** fix the cause and rerun it. If it already pushed `release/v<version>`, delete that branch (and close its pull request) first.
+* **`release-complete` fails:** fragments were merged after the release was prepared. Close the pull request, delete its branch, and prepare again.
+* **`publish-release` fails before pushing the tag:** nothing was published. Fix the cause and rerun the failed run (`gh run rerun <run id>`).
+* **`publish-release` fails after pushing the tag:** don't rerun it, and don't move or delete the tag. Finish by hand from a clean checkout of the tag: run `scripts/build-release.sh <directory outside the checkout> v<version>`, then create the release if it's missing (`gh release create v<version> --verify-tag --title v<version> --notes-file .changes/<version>.md`, adding `--prerelease` for a pre-release) and upload any missing files (`gh release upload v<version> <file>...`).
 
 ## Writing code
 

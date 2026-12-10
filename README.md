@@ -14,6 +14,8 @@ go install github.com/tokenshift/hedgecut/cmd/hedgecut@latest
 
 This puts `hedgecut` in `$(go env GOPATH)/bin`, which needs to be on your `PATH`.
 
+Without Go, download the binary for your platform from the [releases page](https://github.com/tokenshift/hedgecut/releases).
+
 ## Usage
 
 ```sh
