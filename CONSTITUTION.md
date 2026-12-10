@@ -127,14 +127,15 @@ Code is written to be maintained for years by people and agents who didn't write
 
 ### Project README
 
-- **The root README is the front door.** [README.md](README.md) MUST cover, at a high level:
+- **The root README is the front door.** [README.md](README.md) MUST cover, briefly:
   - **Overview:** what Hedgecut is and what to use it for.
   - **Installation:** how to install it. Leave this out until an installation method is decided.
-  - **Usage:** the main user-facing functionality, enough to get started. It need not be complete.
-- **Details go under `docs/`.** Detailed documentation (references, guides, formats) goes in files under [`docs/`](docs/), linked from the README, not in the README itself.
-- **Keep it current.** A change that adds, removes, or changes user-facing behavior, or how Hedgecut is installed, MUST update the README (and the detailed docs it links to) in the same change.
+  - **Usage:** enough to get started: how to run it, its few most important actions, and where to find more. It MUST NOT try to be complete.
+- **Details go under `docs/`.** Fuller documentation (the user guide, references, formats) goes in files under [`docs/`](docs/), linked from the README.
+- **Don't repeat the built-in help.** Keys, mouse actions, and options are documented by `--help` and the in-app help panel, which MUST list every one. The README and `docs/` refer readers to them instead of listing them again, and explain only what the help can't, such as what the screen shows.
+- **Keep it current.** A change that adds, removes, or changes user-facing behavior, or how Hedgecut is installed, MUST update the documentation that covers it in the same change. It changes the README only if what a new user needs to get started has changed, or if the README has become wrong.
 
-*Why:* the README is the first thing humans and agents read to learn what the project does and how to use it, so it must be short enough to read at a glance and never out of date.
+*Why:* the README is the first thing humans and agents read to learn what the project does, so it must be short enough to read at a glance and never out of date. A document that grows with every feature stops being read, and a second list of keys falls out of step with the help.
 
 ### Changelog
 

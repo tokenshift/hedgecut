@@ -101,6 +101,16 @@ Follow [Design and maintainability](CONSTITUTION.md#design-and-maintainability) 
 * **Sprawling changes.** Keep each change focused on its task. Don't reformat or rewrite unrelated code; note unrelated problems for the user instead.
 * **Hiding problems.** Never silence errors, linters, warnings, or failing tests to make a change pass. Fix the cause, or stop and explain.
 
+## Writing documentation
+
+Follow [Project README](CONSTITUTION.md#project-readme) in the constitution. When a change affects users, decide where its documentation belongs, in this order:
+
+1. **Keys, mouse actions, options:** the help panel (`internal/tui/help.go`) and `--help`. Nowhere else.
+2. **What the screen shows and how behavior works:** [`docs/guide.md`](docs/guide.md).
+3. **The README:** only if someone trying Hedgecut for the first time needs it. Most features don't qualify. Don't add a paragraph per feature, and keep the Usage section to a screenful.
+
+In a spec's plan, name the document each change goes in. Don't default to "update the README".
+
 ## Code layout
 
 <!-- Where code, tests, and fixtures go. Replace with a link to the ADR once the layout is decided by one. -->
