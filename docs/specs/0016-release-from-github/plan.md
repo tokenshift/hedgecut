@@ -19,9 +19,11 @@ Three workflows replace the GitLab jobs, and `.gitlab-ci.yml` is deleted.
 
 ### Token
 
-Every workflow uses the built-in `GITHUB_TOKEN`, so there's no secret to create, store, or rotate. Its one limitation is that pushes and pull requests it makes don't start other workflows, which would leave the release pull request with no checks. The prepare workflow works around that by starting CI on the release branch explicitly (`gh workflow run`, which `GITHUB_TOKEN` is allowed to do). CI gains a `workflow_dispatch` trigger for this. Its runs are on the release branch's head commit, so they show on the pull request. Anything the maintainer later pushes to the branch, including **Update branch**, triggers CI normally.
+Every workflow uses the built-in `GITHUB_TOKEN`, so there's no secret to create, store, or rotate. GitHub starts the normal pull request workflows for a pull request it opens, but holds them until a human clicks **Approve and run workflows**, and the checks then show on the pull request as usual. That approval is a step in the release process. Anything the maintainer later pushes to the branch, including **Update branch**, triggers CI normally.
 
-One-time setting (the maintainer): **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests**. Without it, `gh pr create` fails with a permissions error.
+(The first version of this plan started CI from the prepare workflow with `gh workflow run`, on the assumption that GitHub wouldn't start pull request workflows at all. The `0.3.0-rc.1` release showed that those runs passed but didn't appear on the pull request, while the held runs did once approved. So that step and CI's `workflow_dispatch` trigger were removed.)
+
+One-time setup (the maintainer): **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests**, and a `no-changelog` label. Without either, `gh pr create` fails.
 
 ### Prepare (`prepare-release.yml`)
 
@@ -38,13 +40,12 @@ Run by hand (`workflow_dispatch`) with one input, `version`. Running a workflow 
    Then `changie merge` regenerates `CHANGELOG.md`, and any pre-release sections disappear with their notes.
 6. Commit as `github-actions[bot]` on `release/v<version>` and push.
 7. `gh pr create --base main --title "Release v<version>" --label no-changelog`, with the version's notes as the body.
-8. `gh workflow run ci.yml --ref release/v<version>`.
 
-Permissions: `contents: write`, `pull-requests: write`, `actions: write`. A `concurrency` group, `prepare-release`, makes two runs queue rather than race. The second fails at step 3 if it's for the same version.
+Permissions: `contents: write`, `pull-requests: write`. A `concurrency` group, `prepare-release`, makes two runs queue rather than race. The second fails at step 3 if it's for the same version.
 
 ### Release completeness (`release-complete` job in `ci.yml`)
 
-This runs when the pull request's head branch (`github.head_ref`), or the dispatched ref (`github.ref_name`), starts with `release/v` and the version has no `-`. It fails if `.changes/unreleased/` holds any fragment.
+This runs when the pull request's head branch (`github.head_ref`) starts with `release/v` and the version has no `-`. It fails if `.changes/unreleased/` holds any fragment.
 
 On `pull_request` events, GitHub checks out the pull request merged into the current `main`. That means fragments merged after preparing are caught even before the branch is updated, which is stricter than the GitLab job. Pre-releases skip this check, since they keep the fragments on purpose.
 
@@ -67,7 +68,7 @@ Runs on pushes to `main` that touch `.changes/*.md`. Permissions: `contents: wri
 
 - `.github/workflows/prepare-release.yml`: new, as above.
 - `.github/workflows/publish-release.yml`: new, as above.
-- `.github/workflows/ci.yml`: add the `workflow_dispatch` trigger and the `release-complete` job, and make `cross-build` run `scripts/build-release.sh`. The comment on the trigger explains why it's there.
+- `.github/workflows/ci.yml`: add the `release-complete` job, and make `cross-build` run `scripts/build-release.sh`. The comment on the trigger explains why it's there.
 - `scripts/build-release.sh`: new. The cross-target build and the notices logic from `.gitlab-ci.yml`.
 - `.gitlab-ci.yml`: deleted.
 - `AGENTS.md`: rewrite **Releasing** for GitHub. Remove the "unavailable" note, replace `glab` with `gh`, and replace merge requests and pipelines with pull requests and workflow runs. Keep its structure: the two steps, an **Agents** section, a **Humans** section, and **When something fails**.
@@ -114,7 +115,7 @@ The workflows can't run locally. Every workflow file is checked with `actionlint
 
 ## Risks
 
-- **Checks dispatched by the prepare workflow might not show on the pull request.** GitHub shows check runs for the pull request's head commit whatever started them, but this is the least certain part. If it fails in step 4, the fallback is a fine-grained personal access token stored as a secret, used only to push the release branch, which makes the normal `pull_request` trigger fire. That fallback would need the maintainer to create and rotate the token.
+- **The release pull request's checks wait for approval.** GitHub holds workflows on a pull request a workflow opened until a human approves them. A release can't be merged with its checks unrun, so the approval is a documented step in AGENTS.md, and agents leave it to the user.
 - **The one-time Actions setting is easy to miss.** `gh pr create` fails without it, after the branch is pushed. The recovery step in AGENTS.md (delete the branch, rerun) covers this, and AGENTS.md lists the setting.
 - **`changie batch --remove-prereleases`** hasn't been used in this project before. Step 6 is its first real use. Step 4's changelog should be checked with `changie batch 0.3.0 --remove-prereleases --dry-run` locally before merging rc.1.
 - **Merge method:** any of GitHub's merge methods leaves the release commit's notes as an added file in the push, so publish detects it. A rebase merge of a multi-commit release branch pushes several commits at once. `HEAD^1` is then the release branch's own parent commit, not `main`'s previous tip, and the diff may miss the notes. AGENTS.md will say to merge with a merge commit (`--merge`).

@@ -4,9 +4,6 @@ on:
   pull_request:
   push:
     branches: [main]
-  # The prepare-release workflow starts CI on the release branch itself:
-  # pull requests opened with GITHUB_TOKEN don't trigger pull_request runs.
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -54,7 +51,7 @@ jobs:
   # them even before the branch is updated. Pre-releases keep the fragments on
   # purpose, so they skip it.
   release-complete:
-    if: startsWith(github.head_ref || github.ref_name, 'release/v') && !contains(github.head_ref || github.ref_name, '-')
+    if: startsWith(github.head_ref, 'release/v') && !contains(github.head_ref, '-')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
