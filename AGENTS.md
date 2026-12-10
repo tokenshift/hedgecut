@@ -44,7 +44,7 @@ Never edit `CHANGELOG.md`, and don't batch fragments, except as part of a releas
 
 Follow [Versioning](CONSTITUTION.md#versioning) in the constitution. A release takes two steps, both run by GitHub Actions, so the release can be reviewed before it's published:
 
-1. **Prepare.** The [`prepare-release`](.github/workflows/prepare-release.yml) workflow, run by hand from `main` with a `version` (e.g. `0.3.0`, no leading `v`), batches the changelog fragments into `CHANGELOG.md` and `.changes/<version>.md` on a `release/v<version>` branch, opens a pull request titled `Release v<version>`, and starts CI on it.
+1. **Prepare.** The [`prepare-release`](.github/workflows/prepare-release.yml) workflow, run by hand from `main` with a `version` (e.g. `0.3.0`, no leading `v`), batches the changelog fragments into `CHANGELOG.md` and `.changes/<version>.md` on a `release/v<version>` branch and opens a pull request titled `Release v<version>`. GitHub holds that pull request's checks until a human approves them (**Approve and run workflows** on the pull request), because a workflow opened it.
 2. **Publish.** Merging that pull request runs [`publish-release`](.github/workflows/publish-release.yml), which tags the merged commit `v<version>`, builds `hedgecut` for every target from it, and publishes a GitHub release with the binaries and their third-party license notices (`THIRD_PARTY_NOTICES.txt`) attached.
 
 Only start either step when a human asks (agents: through the `/release` skills). Pick the version by the constitution's rules from the unreleased fragments: while below 1.0.0, MINOR for anything that adds or breaks behavior and PATCH for fixes only. Confirm it with the user, since the tag is permanent.
@@ -53,7 +53,7 @@ A version with a pre-release suffix (e.g. `0.3.0-rc.1`) is published as a GitHub
 
 Merge a release pull request only when its checks have passed and it's up to date with `main`, and always with a merge commit: a rebase merge can hide the release notes from `publish-release`. `release-complete` fails a final release's pull request if fragments were merged to `main` after it was prepared.
 
-The workflows use the built-in `GITHUB_TOKEN`; there's no secret to set up. The repository needs **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** turned on, or `prepare-release` can't open the pull request.
+The workflows use the built-in `GITHUB_TOKEN`; there's no secret to set up. The repository needs **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** turned on and a `no-changelog` label, or `prepare-release` can't open the pull request.
 
 ### Agents
 
@@ -71,7 +71,7 @@ gh run watch <run id> --exit-status
 gh pr list --head release/v<version>
 ```
 
-Report the pull request link and its changelog for review.
+Report the pull request link and its changelog for review, and ask the user to approve its workflows. Don't approve them yourself.
 
 **Publish:** check the release pull request with `gh pr view <pr>` and `gh pr checks <pr>` (every check passed, up to date with `main`, mergeable), confirm with the user, then merge it with a merge commit, pinned to the reviewed commit:
 
@@ -85,7 +85,7 @@ Report the tag, the release page, its six binaries, and `THIRD_PARTY_NOTICES.txt
 
 ### Humans
 
-**Prepare:** in GitHub, open **Actions → Prepare release → Run workflow**, keep the branch `main`, enter the version, and run it. Review the pull request it opens; to change the changelog, edit `CHANGELOG.md` and `.changes/<version>.md` on the `release/v<version>` branch.
+**Prepare:** in GitHub, open **Actions → Prepare release → Run workflow**, keep the branch `main`, enter the version, and run it. On the pull request it opens, click **Approve and run workflows**, then review it; to change the changelog, edit `CHANGELOG.md` and `.changes/<version>.md` on the `release/v<version>` branch.
 
 **Publish:** merge the release pull request with **Create a merge commit**. Watch the **Publish release** run in **Actions**; the release appears under **Releases**.
 
