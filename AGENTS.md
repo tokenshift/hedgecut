@@ -45,7 +45,7 @@ Never edit `CHANGELOG.md`, and don't batch fragments, except as part of a releas
 Follow [Versioning](CONSTITUTION.md#versioning) in the constitution. A release takes two steps, both run by GitHub Actions, so the release can be reviewed before it's published:
 
 1. **Prepare.** The [`prepare-release`](.github/workflows/prepare-release.yml) workflow, run by hand from `main` with a `version` (e.g. `0.3.0`, no leading `v`), batches the changelog fragments into `CHANGELOG.md` and `.changes/<version>.md` on a `release/v<version>` branch and opens a pull request titled `Release v<version>`. GitHub holds that pull request's checks until a human approves them (**Approve and run workflows** on the pull request), because a workflow opened it.
-2. **Publish.** Merging that pull request runs [`publish-release`](.github/workflows/publish-release.yml), which tags the merged commit `v<version>`, builds `hedgecut` for every target from it, and publishes a GitHub release with the binaries and their third-party license notices (`THIRD_PARTY_NOTICES.txt`) attached.
+2. **Publish.** Merging that pull request runs [`publish-release`](.github/workflows/publish-release.yml), which tags the merged commit `v<version>`, builds `hedgecut` for every target from it, and publishes a GitHub release with the binaries, their third-party license notices (`THIRD_PARTY_NOTICES.txt`), and SHA-256 checksums of both (`SHA256SUMS`) attached.
 
 Only start either step when a human asks (agents: through the `/release` skills). Pick the version by the constitution's rules from the unreleased fragments: while below 1.0.0, MINOR for anything that adds or breaks behavior and PATCH for fixes only. Confirm it with the user, since the tag is permanent.
 
@@ -81,7 +81,7 @@ gh run list --workflow publish-release.yml --limit 1       # get the run id
 gh run watch <run id> --exit-status
 ```
 
-Report the tag, the release page, its six binaries, and `THIRD_PARTY_NOTICES.txt`.
+Report the tag, the release page, its six binaries, `THIRD_PARTY_NOTICES.txt`, and `SHA256SUMS`.
 
 ### Humans
 

@@ -1,11 +1,13 @@
 #!/bin/sh
-# Builds hedgecut for every release target, and writes the license notices
+# Builds hedgecut for every release target, writes the license notices
 # that must accompany the binaries: the license of Go (whose runtime and
-# standard library are compiled in) and of every module linked into them.
+# standard library are compiled in) and of every module linked into them,
+# and writes the SHA-256 checksums of those files.
 # Fails if a module has no license file at its root.
 #
 # Usage: scripts/build-release.sh <output directory> <version>
-# Writes hedgecut-<version>-<os>-<arch>[.exe] and THIRD_PARTY_NOTICES.txt.
+# Writes hedgecut-<version>-<os>-<arch>[.exe], THIRD_PARTY_NOTICES.txt, and
+# SHA256SUMS.
 # Keep the output directory outside the checkout: untracked files there make
 # Go stamp the binaries with a +dirty version.
 set -eu
@@ -39,3 +41,7 @@ done | sort -u)
     for license in $licenses; do cat "$license"; done
   done
 } > "$out/THIRD_PARTY_NOTICES.txt"
+
+# sha256sum is missing from macOS, and shasum from some Linux installs.
+if command -v sha256sum >/dev/null; then sha256=sha256sum; else sha256="shasum -a 256"; fi
+(cd "$out" && $sha256 hedgecut-"$version"-* THIRD_PARTY_NOTICES.txt > SHA256SUMS)
