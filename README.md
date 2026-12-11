@@ -6,6 +6,12 @@ Hedgecut is in early development: it can browse a folder tree with each entry's 
 
 ## Installation
 
+With [Homebrew](https://brew.sh) (macOS or Linux), run:
+
+```sh
+brew install tokenshift/tap/hedgecut
+```
+
 With [Go](https://go.dev/dl/) installed, run:
 
 ```sh
@@ -14,7 +20,7 @@ go install github.com/tokenshift/hedgecut/cmd/hedgecut@latest
 
 This puts `hedgecut` in `$(go env GOPATH)/bin`, which needs to be on your `PATH`.
 
-Without Go, download the binary for your platform from the [releases page](https://github.com/tokenshift/hedgecut/releases).
+Otherwise, download the binary for your platform from the [releases page](https://github.com/tokenshift/hedgecut/releases).
 
 ## Usage
 
